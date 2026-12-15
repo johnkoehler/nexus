@@ -1,0 +1,24 @@
+{
+  "totalSize": 2,
+  "done": true,
+  "records": [
+    {
+      "Id": "003Salesforce01",
+      "FirstName": "Ada",
+      "LastName": "Lovelace",
+      "Email": "ada@example.com",
+      "Phone": "555-0100",
+      "AccountId": "001Account01",
+      "SystemModstamp": "2026-01-15T10:00:00.000Z"
+    },
+    {
+      "Id": "003Salesforce02",
+      "FirstName": "Grace",
+      "LastName": "Hopper",
+      "Email": "grace@example.com",
+      "Phone": "555-0101",
+      "AccountId": "001Account02",
+      "SystemModstamp": "2026-01-16T09:30:00.000Z"
+    }
+  ]
+}

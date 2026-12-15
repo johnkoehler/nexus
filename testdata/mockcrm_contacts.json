@@ -1,0 +1,28 @@
+[
+  {
+    "id": "c1",
+    "name": "Priya Raman",
+    "email": "priya@acme.com",
+    "phone": "555-0101",
+    "company": "Acme Corp",
+    "notes": ["2026-12-08T10:00:00.000Z|Prefers email over calls."],
+    "lastContactedAt": "2026-12-10T09:00:00.000Z",
+    "updatedAt": "2026-12-14T08:00:00.000Z"
+  },
+  {
+    "id": "c4",
+    "name": "Luca Bianchi",
+    "email": "luca@umbrella.io",
+    "company": "Umbrella Ltd",
+    "notes": [],
+    "updatedAt": "2026-12-14T08:00:00.000Z"
+  },
+  {
+    "id": "c9",
+    "name": "Cher",
+    "email": "cher@example.com",
+    "company": "",
+    "notes": ["not-a-timestamp|broken note"],
+    "updatedAt": "2026-12-14T08:05:00.000Z"
+  }
+]

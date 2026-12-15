@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexus — Run {{.Record.ID}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/runs">Runs</a>
+    <a href="/mapping">Mapping Lab</a>
+  </nav>
+  <main>
+    {{if .NotFound}}
+      <h1>Run not found</h1>
+      <p><a href="/runs">Back to runs</a></p>
+    {{else}}
+      <h1>Run {{.Record.ID}} — <span class="{{statusClass .Record.Status}}">{{.Record.Status}}</span></h1>
+      <p>
+        Workflow: {{.Record.WorkflowID}} &middot;
+        External ID: {{.Record.ExternalID}} &middot;
+        Created: {{formatTime .Record.CreatedAt}} &middot;
+        Cursor at run: {{formatTime .Record.Cursor}}
+      </p>
+      <p>Idempotency key: <code>{{.Record.IdempotencyKey}}</code></p>
+      {{if .Record.Error}}<p class="error-text">Error: {{.Record.Error}}</p>{{end}}
+
+      <div class="cols">
+        <div>
+          <h3>Source payload</h3>
+          <pre>{{.Record.SourcePayload}}</pre>
+        </div>
+        <div>
+          <h3>Canonical payload</h3>
+          <pre>{{if .Record.CanonicalPayload}}{{.Record.CanonicalPayload}}{{else}}(mapping did not succeed){{end}}</pre>
+        </div>
+      </div>
+      <h3>Target payload</h3>
+      <pre>{{if .Record.TargetPayload}}{{.Record.TargetPayload}}{{else}}(not pushed){{end}}</pre>
+
+      <form method="post" action="/runs/{{.Record.ID}}/replay">
+        <button type="submit">Replay Record</button>
+      </form>
+    {{end}}
+  </main>
+</body>
+</html>

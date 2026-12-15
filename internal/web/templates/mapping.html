@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexus — Mapping Lab</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/runs">Runs</a>
+    <a href="/mapping">Mapping Lab</a>
+  </nav>
+  <main>
+    <h1>Mapping Lab</h1>
+    <p>Pick a workflow, then paste or edit a raw Mock CRM record and run it through that workflow's mapper. Nothing here calls a live API.</p>
+
+    <form method="get" action="/mapping">
+      <label>Workflow
+        <select name="workflow" onchange="this.form.submit()">
+          {{range .Workflows}}<option value="{{.ID}}" {{if eq .ID $.Selected}}selected{{end}}>{{.ID}} ({{.Schema}})</option>{{end}}
+        </select>
+      </label>
+      <noscript><button type="submit">Load sample</button></noscript>
+    </form>
+
+    <form method="post" action="/mapping/preview">
+      <input type="hidden" name="workflow" value="{{.Selected}}">
+      <h3>Raw Mock CRM record</h3>
+      <textarea name="source_json">{{.SourceJSON}}</textarea>
+      <p><button type="submit">Run Transform</button></p>
+    </form>
+
+    {{if .Error}}
+      <p class="error-text">{{.Error}}</p>
+    {{end}}
+
+    {{if .Result}}
+      <div class="cols">
+        <div>
+          <h3>Canonical payload</h3>
+          <pre>{{.Result.CanonicalJSON}}</pre>
+        </div>
+        <div>
+          <h3>Salesforce payload</h3>
+          <pre>{{.Result.TargetJSON}}</pre>
+        </div>
+      </div>
+      <p>Idempotency key: <code>{{.Result.IdempotencyKey}}</code></p>
+    {{end}}
+  </main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+.DS_STORE
+.env
+nexus.db*
+
+# Go build artifacts
+/nexus
+*.test

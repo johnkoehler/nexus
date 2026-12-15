@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexus — Runs</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/runs">Runs</a>
+    <a href="/mapping">Mapping Lab</a>
+  </nav>
+  <main>
+    <h1>Runs</h1>
+    <table>
+      <tr><th>ID</th><th>Workflow</th><th>External ID</th><th>Status</th><th>Created</th><th></th></tr>
+      {{range .Runs}}
+      <tr>
+        <td>{{.ID}}</td>
+        <td>{{.WorkflowID}}</td>
+        <td>{{.ExternalID}}</td>
+        <td><span class="{{statusClass .Status}}">{{.Status}}</span></td>
+        <td>{{formatTime .CreatedAt}}</td>
+        <td><a href="/runs/{{.ID}}">view</a></td>
+      </tr>
+      {{else}}
+      <tr><td colspan="6">No runs yet.</td></tr>
+      {{end}}
+    </table>
+  </main>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexus — Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/runs">Runs</a>
+    <a href="/mapping">Mapping Lab</a>
+  </nav>
+  <main>
+    <h1>Dashboard</h1>
+
+    {{if .PollError}}
+      <p class="error-text">Last poll failed: {{.PollError}}</p>
+    {{end}}
+
+    <div class="cards">
+      <div class="card">
+        <h2>Salesforce (target)</h2>
+        {{.SalesforceTgt}}
+      </div>
+      <div class="card">
+        <h2>Mock CRM (source)</h2>
+        {{.MockCRMURL}} &mdash; {{.MockCRMHealth}}
+      </div>
+      <div class="card">
+        <h2>Recent outcomes</h2>
+        {{.SyncedCount}} synced &middot; {{.SkippedCount}} skipped &middot; {{.ErrorCount}} errors
+      </div>
+    </div>
+
+    <h2>Workflows</h2>
+    <table>
+      <tr><th>Workflow</th><th>Schema</th><th>Cursor (updated_since)</th><th></th></tr>
+      {{range .Workflows}}
+      <tr>
+        <td>{{.ID}}</td>
+        <td><code>{{.Schema}}</code></td>
+        <td>{{formatTime .Cursor}}</td>
+        <td>
+          <form class="inline" method="post" action="/workflows/{{.ID}}/poll"><button type="submit">Poll Now</button></form>
+          <form class="inline" method="post" action="/workflows/{{.ID}}/reset-cursor"><button type="submit">Reset Cursor</button></form>
+        </td>
+      </tr>
+      {{end}}
+    </table>
+
+    <h3>Recent runs</h3>
+    <table>
+      <tr><th>Workflow</th><th>External ID</th><th>Status</th><th>Created</th><th></th></tr>
+      {{range .RecentRuns}}
+      <tr>
+        <td>{{.WorkflowID}}</td>
+        <td>{{.ExternalID}}</td>
+        <td><span class="{{statusClass .Status}}">{{.Status}}</span></td>
+        <td>{{formatTime .CreatedAt}}</td>
+        <td><a href="/runs/{{.ID}}">view</a></td>
+      </tr>
+      {{else}}
+      <tr><td colspan="5">No runs yet — click "Poll Now" to start.</td></tr>
+      {{end}}
+    </table>
+    <p><a href="/runs">See all runs &rarr;</a></p>
+  </main>
+</body>
+</html>
