@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 730" width="1200" height="730" font-family="system-ui, -apple-system, Segoe UI, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Quote to cash across Mock CRM, Nexus, Salesforce and SAPling</title>
+  <desc id="d">A fictional quote-to-cash flow. Mock CRM converts a lead into a contact and deal. Nexus syncs them to Salesforce and the contact to SAPling as a customer (built). When the deal is won, Nexus turns it into a SAPling sales order. SAPling confirms, ships and invoices, and Nexus sends invoice and payment status back to both CRMs (both planned).</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#334155"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="730" fill="#ffffff"/>
+  <text x="600" y="32" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">Quote to cash: each system keeps its role, Nexus carries the data</text>
+
+  <!-- row stripes -->
+  <g fill="#f8fafc">
+    <rect x="10" y="212" width="1180" height="112"/>
+    <rect x="10" y="392" width="1180" height="86"/>
+    <rect x="10" y="562" width="1180" height="100"/>
+  </g>
+  <!-- Nexus band + lifelines -->
+  <rect x="445" y="120" width="150" height="552" fill="#e0f2fe" opacity="0.7"/>
+  <g stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 4">
+    <path d="M220 120 V672"/><path d="M820 120 V672"/><path d="M1080 120 V672"/>
+  </g>
+
+  <!-- phase labels -->
+  <g font-size="13" font-weight="700" fill="#475569">
+    <text x="24" y="170">Quote</text>
+    <text x="24" y="274">Sync</text>
+    <text x="24" y="360">Win</text>
+    <text x="24" y="440">Order</text>
+    <text x="24" y="530">Invoice</text>
+    <text x="24" y="617">Cash</text>
+  </g>
+  <g font-size="11" font-style="italic" fill="#64748b">
+    <text x="24" y="456">planned</text>
+    <text x="24" y="633">planned</text>
+  </g>
+
+  <!-- headers -->
+  <g stroke-width="1.5">
+    <rect x="120" y="52" width="200" height="62" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+    <rect x="445" y="52" width="150" height="62" rx="10" fill="#e0f2fe" stroke="#0284c7"/>
+    <rect x="720" y="52" width="200" height="62" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+    <rect x="980" y="52" width="200" height="62" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+  </g>
+  <g text-anchor="middle" fill="#0f172a">
+    <text x="220" y="80" font-size="15" font-weight="700">Mock CRM</text>
+    <text x="220" y="100" font-size="12" fill="#475569">sales: lead → deal</text>
+    <text x="520" y="80" font-size="15" font-weight="700" fill="#0c4a6e">Nexus</text>
+    <text x="520" y="100" font-size="12" fill="#0c4a6e">iPaaS: map · move</text>
+    <text x="820" y="80" font-size="15" font-weight="700">Salesforce</text>
+    <text x="820" y="100" font-size="12" fill="#475569">enterprise CRM</text>
+    <text x="1080" y="80" font-size="15" font-weight="700">SAPling</text>
+    <text x="1080" y="100" font-size="12" fill="#475569">ERP: orders · invoices</text>
+  </g>
+
+  <!-- system-internal steps -->
+  <g fill="#ffffff" stroke="#94a3b8" stroke-width="1.5">
+    <rect x="120" y="143" width="200" height="44" rx="8"/>
+    <rect x="120" y="338" width="200" height="34" rx="8"/>
+    <rect x="980" y="503" width="200" height="44" rx="8"/>
+  </g>
+  <g text-anchor="middle" fill="#0f172a" font-size="12">
+    <text x="220" y="161">Lead converts to</text>
+    <text x="220" y="177">contact + deal (quote)</text>
+    <text x="220" y="360">Deal won</text>
+    <text x="1080" y="521" font-weight="600">Order to invoice</text>
+    <text x="1080" y="537">confirm · ship · post</text>
+  </g>
+
+  <!-- canonical pills (what Nexus carries) -->
+  <g fill="#dcfce7" stroke="#16a34a" stroke-width="1.5">
+    <rect x="455" y="228" width="130" height="74" rx="8"/>
+    <rect x="455" y="410" width="130" height="50" rx="8"/>
+    <rect x="455" y="585" width="130" height="50" rx="8"/>
+  </g>
+  <g text-anchor="middle" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#14532d">
+    <text x="520" y="251">contact.v1</text><text x="520" y="268">lead.v1</text><text x="520" y="285">deal.v1</text>
+    <text x="520" y="440">deal.v1</text>
+    <text x="520" y="614">invoice.v1</text>
+  </g>
+
+  <!-- built flows -->
+  <g stroke="#334155" stroke-width="1.8" fill="none" marker-end="url(#a)">
+    <path d="M220 250 H455"/>
+    <path d="M585 250 H820"/>
+    <path d="M585 285 H1080"/>
+  </g>
+  <!-- planned flows -->
+  <g stroke="#334155" stroke-width="1.8" fill="none" stroke-dasharray="7 5" marker-end="url(#a)">
+    <path d="M220 435 H455"/>
+    <path d="M585 435 H1080"/>
+    <path d="M1080 603 H585"/>
+    <path d="M455 610 H220"/>
+    <path d="M585 625 H820"/>
+  </g>
+
+  <g font-size="12" fill="#0f172a" text-anchor="middle">
+    <text x="337" y="242">lead · contact · deal</text>
+    <text x="702" y="242">lead · contact · deal</text>
+    <text x="950" y="277">contact → customer</text>
+    <text x="337" y="427">won deal</text>
+    <text x="950" y="427">sales order</text>
+    <text x="950" y="595">invoice · payment</text>
+    <text x="337" y="602">invoice status</text>
+    <text x="702" y="617">invoice status</text>
+  </g>
+
+  <text x="600" y="702" text-anchor="middle" font-size="12" fill="#475569">Solid = built · dashed = planned. Systems never call each other; every hop passes through Nexus and its canonical schema.</text>
+</svg>
