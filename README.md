@@ -9,6 +9,10 @@ architecture and scope.
 
 ![Nexus architecture: Mock CRM, Salesforce and SAPling each connect through their own connector and mapper to the canonical model](Docs/architecture.svg)
 
+Two things Nexus does with an entity (sync a shared one; compose across domains):
+
+![Use cases: shared entity in two shapes vs composition across domains](Docs/use-cases.svg)
+
 A fictional quote-to-cash flow across the same systems (solid = built, dashed = planned):
 
 ![Quote to cash: Mock CRM, Nexus, Salesforce and SAPling](Docs/quote-to-cash.svg)
