@@ -48,6 +48,7 @@ type dashboardView struct {
 	SyncedCount   int
 	SkippedCount  int
 	ErrorCount    int
+	PollError     string
 }
 
 type runsListView struct {

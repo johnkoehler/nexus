@@ -2,7 +2,9 @@ package platform
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -19,6 +21,9 @@ type Config struct {
 	SalesforceAccessToken string
 
 	PollInterval time.Duration
+	// AutoPoll runs the background poll loop. Disable with NEXUS_AUTO_POLL=false
+	// to trigger syncs only via the UI (Poll Now).
+	AutoPoll bool
 
 	// WebAddr is where the UI and the /webhooks/mockcrm receiver listen.
 	WebAddr string
@@ -42,6 +47,7 @@ func LoadConfig() (Config, error) {
 		SalesforceBaseURL:     os.Getenv("NEXUS_SALESFORCE_BASE_URL"),
 		SalesforceAccessToken: os.Getenv("NEXUS_SALESFORCE_ACCESS_TOKEN"),
 		PollInterval:          defaultPollInterval,
+		AutoPoll:              true,
 		WebAddr:               envOr("NEXUS_WEB_ADDR", defaultWebAddr),
 		DBPath:                envOr("NEXUS_DB_PATH", defaultDBPath),
 	}
@@ -57,11 +63,26 @@ func LoadConfig() (Config, error) {
 		cfg.PollInterval = d
 	}
 
+	if raw := os.Getenv("NEXUS_AUTO_POLL"); raw != "" {
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse NEXUS_AUTO_POLL: %w", err)
+		}
+		cfg.AutoPoll = b
+	}
+
 	if cfg.MockCRMAPIToken == "" {
 		return Config{}, fmt.Errorf("MOCKCRM_API_TOKEN is required (Mock CRM prints it at startup, or set API_TOKEN there)")
 	}
 	if (cfg.SalesforceBaseURL == "") != (cfg.SalesforceAccessToken == "") {
 		return Config{}, fmt.Errorf("NEXUS_SALESFORCE_BASE_URL and NEXUS_SALESFORCE_ACCESS_TOKEN must be set together")
+	}
+
+	if cfg.SalesforceBaseURL != "" {
+		u, err := url.Parse(cfg.SalesforceBaseURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return Config{}, fmt.Errorf("NEXUS_SALESFORCE_BASE_URL must be a full URL like https://yourorg.my.salesforce.com, got %q", cfg.SalesforceBaseURL)
+		}
 	}
 
 	return cfg, nil

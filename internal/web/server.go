@@ -29,6 +29,11 @@ type HealthChecker interface {
 	Health(ctx context.Context) error
 }
 
+// DataResetter wipes all persisted Nexus state (cursors, ledger, runs).
+type DataResetter interface {
+	Reset(ctx context.Context) error
+}
+
 // Server serves the observability UI. It holds only the dependencies the
 // handlers need, injected explicitly rather than read from globals.
 type Server struct {
@@ -37,6 +42,7 @@ type Server struct {
 	workflows []workflows.Workflow
 	cursors   platform.CursorStore
 	runsStore runs.Store
+	resetter  DataResetter
 	templates *template.Template
 
 	mockcrm       HealthChecker
@@ -44,13 +50,14 @@ type Server struct {
 	salesforceTgt string // base URL, or a note that the offline fixture is in use
 }
 
-func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, runsStore runs.Store, mockcrm HealthChecker, mockcrmURL, salesforceTarget string) *Server {
+func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, runsStore runs.Store, resetter DataResetter, mockcrm HealthChecker, mockcrmURL, salesforceTarget string) *Server {
 	s := &Server{
 		mux:           http.NewServeMux(),
 		logger:        logger,
 		workflows:     wfs,
 		cursors:       cursors,
 		runsStore:     runsStore,
+		resetter:      resetter,
 		templates:     template.Must(template.New("").Funcs(templateFuncs).ParseFS(templatesFS, "templates/*.html")),
 		mockcrm:       mockcrm,
 		mockcrmURL:    mockcrmURL,
@@ -78,6 +85,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /", s.handleDashboard)
 	s.mux.HandleFunc("POST /workflows/{id}/poll", s.handlePoll)
 	s.mux.HandleFunc("POST /workflows/{id}/reset-cursor", s.handleResetCursor)
+
+	s.mux.HandleFunc("POST /admin/reset-db", s.handleResetDB)
 
 	s.mux.HandleFunc("GET /runs", s.handleRunsList)
 	s.mux.HandleFunc("GET /runs/{id}", s.handleRunDetail)

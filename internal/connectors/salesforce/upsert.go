@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -42,7 +43,8 @@ func (c *Client) upsert(ctx context.Context, sobject, externalID string, body ma
 
 	// 201 = created, 204 = updated.
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("upsert salesforce %s: unexpected status %s", sobject, resp.Status)
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("upsert salesforce %s: unexpected status %s: %s", sobject, resp.Status, strings.TrimSpace(string(detail)))
 	}
 	return nil
 }

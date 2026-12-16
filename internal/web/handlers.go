@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"time"
 
 	"nexus/internal/runs"
@@ -15,7 +16,11 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		s.logger.Error("list runs failed", "error", err)
 	}
 
-	view := dashboardView{MockCRMURL: s.mockcrmURL, SalesforceTgt: s.salesforceTgt}
+	view := dashboardView{
+		MockCRMURL:    s.mockcrmURL,
+		SalesforceTgt: s.salesforceTgt,
+		PollError:     r.URL.Query().Get("poll_error"),
+	}
 	if err := s.mockcrm.Health(ctx); err != nil {
 		view.MockCRMHealth = "unreachable: " + err.Error()
 	} else {
@@ -56,6 +61,8 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := wf.Run(r.Context()); err != nil {
 		s.logger.Error("manual poll failed", "workflow", wf.ID(), "error", err)
+		http.Redirect(w, r, "/?poll_error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -69,6 +76,16 @@ func (s *Server) handleResetCursor(w http.ResponseWriter, r *http.Request) {
 	if err := s.cursors.Set(r.Context(), wf.CursorKey(), time.Time{}); err != nil {
 		s.logger.Error("reset cursor failed", "workflow", wf.ID(), "error", err)
 	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) handleResetDB(w http.ResponseWriter, r *http.Request) {
+	if err := s.resetter.Reset(r.Context()); err != nil {
+		s.logger.Error("reset db failed", "error", err)
+		http.Redirect(w, r, "/?poll_error="+url.QueryEscape("reset db: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	s.logger.Info("nexus db reset: cursors, idempotency ledger and run history cleared")
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

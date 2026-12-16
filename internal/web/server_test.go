@@ -56,7 +56,7 @@ func newTestServer(t *testing.T) (*httptest.Server, runs.Store) {
 		Sink: &fakeSink{},
 	}
 
-	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), []workflows.Workflow{wf}, cursors, runsStore,
+	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), []workflows.Workflow{wf}, cursors, runsStore, noopResetter{},
 		fakeHealth{}, "http://mockcrm.example.com", "offline fixture")
 	return httptest.NewServer(srv.Handler()), runsStore
 }
@@ -155,3 +155,7 @@ func TestServer_MappingPreview_InvalidJSON(t *testing.T) {
 		t.Errorf("expected invalid JSON error in response, got: %s", body)
 	}
 }
+
+type noopResetter struct{}
+
+func (noopResetter) Reset(context.Context) error { return nil }

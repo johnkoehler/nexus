@@ -65,6 +65,11 @@
       {{end}}
     </table>
     <p><a href="/runs">See all runs &rarr;</a></p>
+
+    <h3>Danger zone</h3>
+    <form method="post" action="/admin/reset-db" onsubmit="return confirm('Delete all cursors, idempotency ledger entries and run history? Records in Mock CRM and Salesforce are not touched.');">
+      <button type="submit">Reset Nexus DB</button>
+    </form>
   </main>
 </body>
 </html>

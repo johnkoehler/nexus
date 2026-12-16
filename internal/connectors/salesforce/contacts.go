@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -56,7 +57,8 @@ func (c *Client) PollContacts(ctx context.Context, since time.Time) ([]RawContac
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("query salesforce contacts: unexpected status %s", resp.Status)
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return nil, fmt.Errorf("query salesforce contacts: unexpected status %s: %s", resp.Status, strings.TrimSpace(string(detail)))
 	}
 
 	var parsed queryResponse

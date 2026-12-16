@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"time"
@@ -84,4 +85,31 @@ func ParseTime(s string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("parse time %q: %w", s, err)
 	}
 	return t, nil
+}
+
+// DBResetter wipes all Nexus state (cursors, idempotency ledger, run
+// history) while keeping the schema, so the next poll starts from scratch.
+type DBResetter struct{ db *sql.DB }
+
+func NewDBResetter(db *sql.DB) *DBResetter { return &DBResetter{db: db} }
+
+func (r *DBResetter) Reset(ctx context.Context) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin reset: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, table := range []string{"cursors", "idempotency_ledger", "runs"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			return fmt.Errorf("clear %s: %w", table, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sqlite_sequence WHERE name = 'runs'"); err != nil {
+		return fmt.Errorf("reset runs id sequence: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit reset: %w", err)
+	}
+	return nil
 }
