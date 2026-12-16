@@ -68,17 +68,22 @@ type workflowListItem struct {
 	DependsOn   []string
 }
 
+type checkView struct {
+	Name, Role, Target string
+	Checked, OK        bool
+	Error              string
+	At                 time.Time
+	Latency            time.Duration
+}
+
 type dashboardView struct {
-	MockCRMURL    string
-	MockCRMHealth string
-	SalesforceTgt string
-	ERPTgt        string
-	Workflows     []workflowView
-	RecentRuns    []runs.Record
-	SyncedCount   int
-	SkippedCount  int
-	ErrorCount    int
-	PollError     string
+	Checks       []checkView
+	Workflows    []workflowView
+	RecentRuns   []runs.Record
+	SyncedCount  int
+	SkippedCount int
+	ErrorCount   int
+	PollError    string
 }
 
 type runsListView struct {

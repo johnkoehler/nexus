@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -67,5 +68,26 @@ func TestRawContact_DecodesSalesforceAndRFC3339Timestamps(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"SystemModstamp":"nope"}`), &back); err == nil {
 		t.Fatal("garbage timestamp must fail")
+	}
+}
+
+func TestClient_Ping(t *testing.T) {
+	status := http.StatusOK
+	var gotAuth, gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth, gotQuery = r.Header.Get("Authorization"), r.URL.Query().Get("q")
+		w.WriteHeader(status)
+		w.Write([]byte(`[{"message":"Session expired or invalid","errorCode":"INVALID_SESSION_ID"}]`))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "tok", srv.Client())
+
+	if err := c.Ping(context.Background()); err != nil || gotAuth != "Bearer tok" || gotQuery != "SELECT Id FROM Contact LIMIT 1" {
+		t.Fatalf("ok ping: %v auth=%q q=%q", err, gotAuth, gotQuery)
+	}
+	status = http.StatusUnauthorized
+	err := c.Ping(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "INVALID_SESSION_ID") || !strings.Contains(err.Error(), "sf-token.sh") {
+		t.Fatalf("401 should explain how to fix: %v", err)
 	}
 }

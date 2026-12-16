@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -33,10 +34,6 @@ type fakeSink struct{}
 
 func (f *fakeSink) UpsertContact(context.Context, salesforce.RawContact) error { return nil }
 
-type fakeHealth struct{ err error }
-
-func (f fakeHealth) Health(context.Context) error { return f.err }
-
 func newTestServer(t *testing.T) (*httptest.Server, runs.Store) {
 	t.Helper()
 
@@ -57,7 +54,7 @@ func newTestServer(t *testing.T) (*httptest.Server, runs.Store) {
 	}
 
 	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), []workflows.Workflow{wf}, cursors, platform.NewMemoryAutoPollStore(false), runsStore, noopResetter{},
-		fakeHealth{}, "http://mockcrm.example.com", "offline fixture", "offline fixture")
+		[]Check{{Name: "Mock CRM", Role: "source", Target: "http://mockcrm.example.com", Ping: func(context.Context) error { return nil }}})
 	return httptest.NewServer(srv.Handler()), runsStore
 }
 
@@ -245,5 +242,37 @@ func TestServer_HeaderOnEveryPage(t *testing.T) {
 		if !strings.Contains(string(body), `class="brand-name">Nexus`) {
 			t.Errorf("GET %s: missing Nexus header", path)
 		}
+	}
+}
+
+func TestServer_PingShowsPerSystemResults(t *testing.T) {
+	checks := []Check{
+		{Name: "Good", Role: "source", Target: "http://good", Ping: func(context.Context) error { return nil }},
+		{Name: "Bad", Role: "target", Target: "http://bad", Ping: func(context.Context) error { return errors.New("401 token expired") }},
+	}
+	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), []workflows.Workflow{}, platform.NewMemoryCursorStore(), platform.NewMemoryAutoPollStore(false), runs.NewMemoryStore(), noopResetter{}, checks)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	body := func() string {
+		resp, err := http.Get(ts.URL + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	if !strings.Contains(body(), "not checked") {
+		t.Fatal("before pinging, systems should read 'not checked'")
+	}
+	resp, err := client.Post(ts.URL+"/ping", "application/x-www-form-urlencoded", nil)
+	if err != nil || resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("ping: %v %v", resp, err)
+	}
+	page := body()
+	if !strings.Contains(page, "badge-ok\">OK") || !strings.Contains(page, "401 token expired") || strings.Contains(page, "not checked") {
+		t.Fatalf("dashboard after ping:\n%s", page)
 	}
 }

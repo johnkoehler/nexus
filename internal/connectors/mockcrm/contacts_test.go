@@ -165,3 +165,22 @@ func TestClient_WriteContacts(t *testing.T) {
 		t.Fatalf("requests = %q", got)
 	}
 }
+
+func TestClient_PingFailsOnBadToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer good" {
+			w.WriteHeader(401)
+			w.Write([]byte(`{"error":{"code":"unauthorized","message":"missing or invalid bearer token"}}`))
+			return
+		}
+		w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+	if err := NewClient(srv.URL, "good", srv.Client()).Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	err := NewClient(srv.URL, "bad", srv.Client()).Ping(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "MOCKCRM_API_TOKEN") {
+		t.Fatalf("err = %v", err)
+	}
+}

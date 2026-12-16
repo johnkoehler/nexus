@@ -17,22 +17,28 @@
 
     <div class="cards">
       <div class="card">
-        <h2>Salesforce (target)</h2>
-        {{.SalesforceTgt}}
-      </div>
-      <div class="card">
-        <h2>SAPling (target)</h2>
-        {{.ERPTgt}}
-      </div>
-      <div class="card">
-        <h2>Mock CRM (source)</h2>
-        {{.MockCRMURL}} &mdash; {{.MockCRMHealth}}
-      </div>
-      <div class="card">
         <h2>Recent outcomes</h2>
         {{.SyncedCount}} synced &middot; {{.SkippedCount}} skipped &middot; {{.ErrorCount}} errors
       </div>
     </div>
+
+    <h2>Connections</h2>
+    <table>
+      <tr><th>System</th><th>Target</th><th>Last ping</th></tr>
+      {{range .Checks}}
+      <tr>
+        <td>{{.Name}} ({{.Role}})</td>
+        <td>{{.Target}}</td>
+        <td>
+          {{if not .Checked}}<span class="badge">not checked</span>
+          {{else if .OK}}<span class="badge badge-ok">OK</span> {{.Latency}} &middot; {{formatTime .At}}
+          {{else}}<span class="badge badge-error">FAILED</span> <span class="error-text">{{.Error}}</span>{{end}}
+        </td>
+      </tr>
+      {{end}}
+    </table>
+    <form method="post" action="/ping"><button type="submit">Ping all</button></form>
+    <p>Each ping makes a small authenticated read, so it catches an expired token or wrong API key, not just an unreachable host.</p>
 
     <h2>Workflows</h2>
     <table>

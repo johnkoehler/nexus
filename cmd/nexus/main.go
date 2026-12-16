@@ -107,7 +107,20 @@ func main() {
 
 	autoPoll := platform.NewSQLiteAutoPollStore(db, cfg.AutoPoll)
 
-	webServer := web.NewServer(logger, all, cursors, autoPoll, runsStore, platform.NewDBResetter(db), crmClient, cfg.MockCRMBaseURL, sfTarget, erpTarget)
+	offline := func(context.Context) error { return nil }
+	sfPing, erpPing := offline, offline
+	if sfClient, ok := sink.(*salesforce.Client); ok {
+		sfPing = sfClient.Ping
+	}
+	if erpClient, ok := erpSink.(*sapling.Client); ok {
+		erpPing = erpClient.Ping
+	}
+	checks := []web.Check{
+		{Name: "Mock CRM", Role: "source", Target: cfg.MockCRMBaseURL, Ping: crmClient.Ping},
+		{Name: "Salesforce", Role: "target", Target: sfTarget, Ping: sfPing},
+		{Name: "SAPling", Role: "target", Target: erpTarget, Ping: erpPing},
+	}
+	webServer := web.NewServer(logger, all, cursors, autoPoll, runsStore, platform.NewDBResetter(db), checks)
 	httpServer := &http.Server{Addr: cfg.WebAddr, Handler: webServer.Handler()}
 
 	var wg sync.WaitGroup

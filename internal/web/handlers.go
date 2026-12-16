@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"nexus/internal/runs"
@@ -18,16 +20,17 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view := dashboardView{
-		MockCRMURL:    s.mockcrmURL,
-		SalesforceTgt: s.salesforceTgt,
-		ERPTgt:        s.erpTgt,
-		PollError:     r.URL.Query().Get("poll_error"),
+		PollError: r.URL.Query().Get("poll_error"),
 	}
-	if err := s.mockcrm.Health(ctx); err != nil {
-		view.MockCRMHealth = "unreachable: " + err.Error()
-	} else {
-		view.MockCRMHealth = "ok"
+	s.checkMu.Lock()
+	for _, c := range s.checks {
+		cv := checkView{Name: c.Name, Role: c.Role, Target: c.Target}
+		if res, ok := s.lastCheck[c.Name]; ok {
+			cv.Checked, cv.OK, cv.Error, cv.At, cv.Latency = true, res.Err == "", res.Err, res.At, res.Latency.Round(time.Millisecond)
+		}
+		view.Checks = append(view.Checks, cv)
 	}
+	s.checkMu.Unlock()
 
 	for _, wf := range s.workflows {
 		cursor, err := s.cursors.Get(ctx, wf.CursorKey())
@@ -256,4 +259,35 @@ func (s *Server) handleWorkflowDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, "workflow_detail.html", view)
+}
+
+// handlePing pings every configured system with an authenticated request and
+// remembers the results for the dashboard.
+func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
+	results := make([]CheckResult, len(s.checks))
+	var wg sync.WaitGroup
+	for i, c := range s.checks {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			start := time.Now()
+			res := CheckResult{At: start.UTC()}
+			if err := c.Ping(ctx); err != nil {
+				res.Err = err.Error()
+				s.logger.Warn("ping failed", "system", c.Name, "error", err)
+			}
+			res.Latency = time.Since(start)
+			results[i] = res
+		}()
+	}
+	wg.Wait()
+
+	s.checkMu.Lock()
+	for i, c := range s.checks {
+		s.lastCheck[c.Name] = results[i]
+	}
+	s.checkMu.Unlock()
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

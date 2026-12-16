@@ -11,6 +11,8 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"sync"
+	"time"
 
 	"nexus/internal/platform"
 	"nexus/internal/runs"
@@ -23,10 +25,20 @@ var templatesFS embed.FS
 //go:embed static/*.css
 var staticFS embed.FS
 
-// HealthChecker is the slice of the Mock CRM connector the dashboard uses
-// for its connector-health card.
-type HealthChecker interface {
-	Health(ctx context.Context) error
+// Check is one external system the dashboard can ping. Ping should make an
+// authenticated call, so it catches bad credentials, not just reachability.
+type Check struct {
+	Name   string // "Salesforce"
+	Role   string // "source" / "target"
+	Target string // base URL, or a note that an offline fixture is in use
+	Ping   func(ctx context.Context) error
+}
+
+// CheckResult is the outcome of the most recent ping of a Check.
+type CheckResult struct {
+	At      time.Time
+	Latency time.Duration
+	Err     string // empty = OK
 }
 
 // DataResetter wipes all persisted Nexus state (cursors, ledger, runs).
@@ -46,26 +58,23 @@ type Server struct {
 	resetter  DataResetter
 	templates *template.Template
 
-	mockcrm       HealthChecker
-	mockcrmURL    string
-	salesforceTgt string // base URL, or a note that the offline fixture is in use
-	erpTgt        string // base URL, or a note that the offline fixture is in use
+	checks    []Check
+	checkMu   sync.Mutex
+	lastCheck map[string]CheckResult // by Check.Name
 }
 
-func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, autoPoll platform.AutoPollStore, runsStore runs.Store, resetter DataResetter, mockcrm HealthChecker, mockcrmURL, salesforceTarget, erpTarget string) *Server {
+func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, autoPoll platform.AutoPollStore, runsStore runs.Store, resetter DataResetter, checks []Check) *Server {
 	s := &Server{
-		mux:           http.NewServeMux(),
-		logger:        logger,
-		workflows:     wfs,
-		cursors:       cursors,
-		autoPoll:      autoPoll,
-		runsStore:     runsStore,
-		resetter:      resetter,
-		templates:     template.Must(template.New("").Funcs(templateFuncs).ParseFS(templatesFS, "templates/*.html")),
-		mockcrm:       mockcrm,
-		mockcrmURL:    mockcrmURL,
-		salesforceTgt: salesforceTarget,
-		erpTgt:        erpTarget,
+		mux:       http.NewServeMux(),
+		logger:    logger,
+		workflows: wfs,
+		cursors:   cursors,
+		autoPoll:  autoPoll,
+		runsStore: runsStore,
+		resetter:  resetter,
+		templates: template.Must(template.New("").Funcs(templateFuncs).ParseFS(templatesFS, "templates/*.html")),
+		checks:    checks,
+		lastCheck: map[string]CheckResult{},
 	}
 	s.routes()
 	return s
@@ -92,6 +101,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /workflows/{id}/poll", s.handlePoll)
 	s.mux.HandleFunc("POST /workflows/{id}/auto-poll", s.handleSetAutoPoll)
 	s.mux.HandleFunc("POST /workflows/{id}/reset-cursor", s.handleResetCursor)
+
+	s.mux.HandleFunc("POST /ping", s.handlePing)
 
 	s.mux.HandleFunc("POST /admin/reset-db", s.handleResetDB)
 
