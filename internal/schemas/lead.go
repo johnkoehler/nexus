@@ -1,11 +1,11 @@
-package crm
+package schemas
 
 import (
 	"fmt"
 	"time"
 )
 
-const LeadSchemaV1 = "crm.lead.v1"
+const LeadSchemaV1 = "lead.v1"
 
 // Lead statuses are normalized so every system maps to/from the same set.
 const (

@@ -45,25 +45,25 @@ calls), all of which a "real" connector in a production iPaaS would own.
 
 **Working definition:** instead of one giant `CanonicalEverything` model
 that every connector maps into, scope canonical schemas tightly to a
-domain and version — `crm.contact.v1`, `crm.account.v1` — containing only
+domain and version — `contact.v1`, `account.v1` — containing only
 what today's workflows actually need. This is basically the "canonical
 data model" idea from classic ESB/EIP literature, but deliberately kept
 narrow instead of growing into a lowest-common-denominator superset — more
 like applying bounded contexts (DDD) to integration schemas.
 
-**In Nexus today:** `internal/schemas/crm.Contact` is the one canonical
+**In Nexus today:** `internal/schemas.Contact` is the one canonical
 schema actually wired into a workflow. It's intentionally small —
 first/last name, email, phone, a source/external ID, one timestamp — not
 an attempt to model "everything a contact could be."
 
 **Open questions:**
 - When two workflows need overlapping-but-not-identical views of
-  "Contact," do you fork schemas (`crm.contact.v1` vs. `billing.contact.v1`)
+  "Contact," do you fork schemas (`contact.v1` vs. `billing.contact.v1`)
   or share one schema with optional fields? Where's the line?
 - How do schemas get *discovered* rather than hardcoded — does the
   Mapping Lab eventually need a registry it can list, instead of knowing
-  about `crm.Contact` by import?
-- What's the actual migration story when `crm.contact.v1` needs a
+  about `schemas.Contact` by import?
+- What's the actual migration story when `contact.v1` needs a
   breaking change and multiple mappers already depend on it? Does v2 live
   alongside v1, or does everything move together?
 - Should validation (`Contact.Validate()`) live on the canonical struct

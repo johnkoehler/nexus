@@ -1,4 +1,4 @@
-package crm
+package mapping
 
 import (
 	"fmt"
@@ -6,30 +6,30 @@ import (
 	"time"
 
 	"nexus/internal/connectors/mockcrm"
-	"nexus/internal/schemas/crm"
+	"nexus/internal/schemas"
 )
 
 var mockLeadStatus = map[string]string{
-	"New":          crm.LeadNew,
-	"Contacted":    crm.LeadContacted,
-	"Qualified":    crm.LeadQualified,
-	"Disqualified": crm.LeadDisqualified,
+	"New":          schemas.LeadNew,
+	"Contacted":    schemas.LeadContacted,
+	"Qualified":    schemas.LeadQualified,
+	"Disqualified": schemas.LeadDisqualified,
 }
 
 // FromMockCRMLead maps a raw Mock CRM Lead into the canonical schema.
-func FromMockCRMLead(raw mockcrm.RawLead) (crm.Lead, error) {
+func FromMockCRMLead(raw mockcrm.RawLead) (schemas.Lead, error) {
 	status, ok := mockLeadStatus[raw.Status]
 	if !ok {
-		return crm.Lead{}, fmt.Errorf("map mockcrm lead %s: unknown status %q", raw.ID, raw.Status)
+		return schemas.Lead{}, fmt.Errorf("map mockcrm lead %s: unknown status %q", raw.ID, raw.Status)
 	}
 	updatedAt, err := parseTime("updatedAt", raw.UpdatedAt)
 	if err != nil {
-		return crm.Lead{}, fmt.Errorf("map mockcrm lead %s: %w", raw.ID, err)
+		return schemas.Lead{}, fmt.Errorf("map mockcrm lead %s: %w", raw.ID, err)
 	}
 	first, last := splitName(raw.Name)
 
-	l := crm.Lead{
-		Schema:          crm.LeadSchemaV1,
+	l := schemas.Lead{
+		Schema:          schemas.LeadSchemaV1,
 		SourceSystem:    mockcrm.SourceSystem,
 		ExternalID:      raw.ID,
 		FirstName:       first,
@@ -41,7 +41,7 @@ func FromMockCRMLead(raw mockcrm.RawLead) (crm.Lead, error) {
 		SourceUpdatedAt: updatedAt,
 	}
 	if err := l.Validate(); err != nil {
-		return crm.Lead{}, fmt.Errorf("map mockcrm lead %s: %w", raw.ID, err)
+		return schemas.Lead{}, fmt.Errorf("map mockcrm lead %s: %w", raw.ID, err)
 	}
 	return l, nil
 }

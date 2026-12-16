@@ -1,11 +1,11 @@
-package crm
+package schemas
 
 import (
 	"fmt"
 	"time"
 )
 
-const DealSchemaV1 = "crm.deal.v1"
+const DealSchemaV1 = "deal.v1"
 
 // Deal stages are normalized; connectors map their own labels to these.
 const (

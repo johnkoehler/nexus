@@ -13,10 +13,10 @@ import (
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
 	"nexus/internal/connectors/sapling"
-	crmmapping "nexus/internal/mapping/crm"
+	"nexus/internal/mapping"
 	"nexus/internal/platform"
 	"nexus/internal/runs"
-	"nexus/internal/schemas/crm"
+	"nexus/internal/schemas"
 	"nexus/internal/xref"
 )
 
@@ -55,7 +55,7 @@ type CustomerSink interface {
 
 // contactTarget turns a canonical contact into what a workflow will write
 // (shown in the UI) and the call that writes it.
-type contactTarget func(c crm.Contact) (target any, push func(ctx context.Context) error)
+type contactTarget func(c schemas.Contact) (target any, push func(ctx context.Context) error)
 
 // contactsPipeline is the Mock CRM contact poll -> crm.contact.v1 -> target
 // pipeline shared by every contact workflow; they differ only in identity,
@@ -64,15 +64,15 @@ func contactsPipeline(d Deps, id, cursorKey string, src ContactSource, to contac
 	return &pipeline[mockcrm.RawContact]{
 		Deps:         d,
 		id:           id,
-		schema:       crm.ContactSchemaV1,
+		schema:       schemas.ContactSchemaV1,
 		cursorKey:    cursorKey,
 		sourceSystem: mockcrm.SourceSystem,
 		poll:         src.PollContacts,
 		isRetryable:  mockcrm.IsRetryable,
 		rawID:        func(r mockcrm.RawContact) string { return r.ID },
-		rawUpdatedAt: crmmapping.MockCRMUpdatedAt,
+		rawUpdatedAt: mapping.MockCRMUpdatedAt,
 		mapRaw: func(raw mockcrm.RawContact) (mapped, error) {
-			c, err := crmmapping.FromMockCRMContact(raw)
+			c, err := mapping.FromMockCRMContact(raw)
 			if err != nil {
 				return mapped{}, err
 			}
@@ -99,13 +99,13 @@ func (d Deps) createdFromSalesforce(ctx context.Context, crmID string) (bool, er
 	return ok, err
 }
 
-func skipEcho(c crm.Contact) error {
+func skipEcho(c schemas.Contact) error {
 	return fmt.Errorf("%w: mockcrm contact %s was created from a salesforce contact", ErrSkipOrigin, c.ExternalID)
 }
 
 // SalesforceContactsWorkflow syncs Contacts one-directionally from Mock CRM
 // into Salesforce: poll for contacts changed since the last cursor, map to
-// crm.contact.v1, skip anything whose content was already synced, push, then
+// contact.v1, skip anything whose content was already synced, push, then
 // record it as seen and advance the cursor.
 type SalesforceContactsWorkflow struct {
 	Deps
@@ -114,7 +114,7 @@ type SalesforceContactsWorkflow struct {
 }
 
 func (w *SalesforceContactsWorkflow) ID() string        { return SalesforceContactsWorkflowID }
-func (w *SalesforceContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
+func (w *SalesforceContactsWorkflow) Schema() string    { return schemas.ContactSchemaV1 }
 func (w *SalesforceContactsWorkflow) CursorKey() string { return SalesforceContactsCursorKey }
 
 func (w *SalesforceContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
@@ -162,8 +162,8 @@ func (w *SalesforceContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 	return contactsPipeline(w.Deps, SalesforceContactsWorkflowID, SalesforceContactsCursorKey, w.Source, w.target)
 }
 
-func (w *SalesforceContactsWorkflow) target(c crm.Contact) (any, func(context.Context) error) {
-	t := crmmapping.ToSalesforce(c)
+func (w *SalesforceContactsWorkflow) target(c schemas.Contact) (any, func(context.Context) error) {
+	t := mapping.ToSalesforce(c)
 	return t, func(ctx context.Context) error {
 		if echo, err := w.createdFromSalesforce(ctx, c.ExternalID); err != nil {
 			return err
@@ -183,7 +183,7 @@ type ERPContactsWorkflow struct {
 }
 
 func (w *ERPContactsWorkflow) ID() string        { return ERPContactsWorkflowID }
-func (w *ERPContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
+func (w *ERPContactsWorkflow) Schema() string    { return schemas.ContactSchemaV1 }
 func (w *ERPContactsWorkflow) CursorKey() string { return ERPContactsCursorKey }
 
 func (w *ERPContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
@@ -200,13 +200,13 @@ func (w *ERPContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 	return contactsPipeline(w.Deps, ERPContactsWorkflowID, ERPContactsCursorKey, w.Source, w.target)
 }
 
-func (w *ERPContactsWorkflow) target(c crm.Contact) (any, func(context.Context) error) {
-	t := crmmapping.ToSAPling(c)
+func (w *ERPContactsWorkflow) target(c schemas.Contact) (any, func(context.Context) error) {
+	t := mapping.ToSAPling(c)
 	return t, func(ctx context.Context) error { return w.Sink.UpsertCustomer(ctx, t) }
 }
 
 // FanoutContactsWorkflow polls Mock CRM contacts once, maps each to
-// crm.contact.v1 once, and writes it to both Salesforce and the SAPling.
+// contact.v1 once, and writes it to both Salesforce and the SAPling.
 // One cursor and one run record per contact.
 //
 // Both targets are always attempted; if either fails the record is a
@@ -221,7 +221,7 @@ type FanoutContactsWorkflow struct {
 }
 
 func (w *FanoutContactsWorkflow) ID() string        { return FanoutContactsWorkflowID }
-func (w *FanoutContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
+func (w *FanoutContactsWorkflow) Schema() string    { return schemas.ContactSchemaV1 }
 func (w *FanoutContactsWorkflow) CursorKey() string { return FanoutContactsCursorKey }
 
 func (w *FanoutContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
@@ -241,8 +241,8 @@ type fanoutTarget struct {
 }
 
 func (w *FanoutContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
-	return contactsPipeline(w.Deps, FanoutContactsWorkflowID, FanoutContactsCursorKey, w.Source, func(c crm.Contact) (any, func(context.Context) error) {
-		t := fanoutTarget{Salesforce: crmmapping.ToSalesforce(c), SAPling: crmmapping.ToSAPling(c)}
+	return contactsPipeline(w.Deps, FanoutContactsWorkflowID, FanoutContactsCursorKey, w.Source, func(c schemas.Contact) (any, func(context.Context) error) {
+		t := fanoutTarget{Salesforce: mapping.ToSalesforce(c), SAPling: mapping.ToSAPling(c)}
 		return t, func(ctx context.Context) error {
 			var errs []error
 			// A contact created from Salesforce still goes to the ERP, just not back to Salesforce.

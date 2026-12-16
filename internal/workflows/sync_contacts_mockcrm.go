@@ -9,9 +9,9 @@ import (
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
-	crmmapping "nexus/internal/mapping/crm"
+	"nexus/internal/mapping"
 	"nexus/internal/runs"
-	"nexus/internal/schemas/crm"
+	"nexus/internal/schemas"
 	"nexus/internal/xref"
 )
 
@@ -52,7 +52,7 @@ type MockCRMContactsWorkflow struct {
 }
 
 func (w *MockCRMContactsWorkflow) ID() string        { return MockCRMContactsWorkflowID }
-func (w *MockCRMContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
+func (w *MockCRMContactsWorkflow) Schema() string    { return schemas.ContactSchemaV1 }
 func (w *MockCRMContactsWorkflow) CursorKey() string { return MockCRMContactsCursorKey }
 
 func (w *MockCRMContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
@@ -69,7 +69,7 @@ func (w *MockCRMContactsWorkflow) pipeline() *pipeline[salesforce.RawContact] {
 	return &pipeline[salesforce.RawContact]{
 		Deps:         w.Deps,
 		id:           MockCRMContactsWorkflowID,
-		schema:       crm.ContactSchemaV1,
+		schema:       schemas.ContactSchemaV1,
 		cursorKey:    MockCRMContactsCursorKey,
 		sourceSystem: salesforceSystem,
 		poll:         w.Source.PollContacts,
@@ -77,11 +77,11 @@ func (w *MockCRMContactsWorkflow) pipeline() *pipeline[salesforce.RawContact] {
 		rawID:        func(r salesforce.RawContact) string { return r.ID },
 		rawUpdatedAt: func(r salesforce.RawContact) time.Time { return r.SystemModstamp },
 		mapRaw: func(raw salesforce.RawContact) (mapped, error) {
-			c, err := crmmapping.FromSalesforce(raw)
+			c, err := mapping.FromSalesforce(raw)
 			if err != nil {
 				return mapped{}, err
 			}
-			target := crmmapping.ToMockCRM(c)
+			target := mapping.ToMockCRM(c)
 			return mapped{
 				canonical:   c,
 				fingerprint: c.Fingerprint(),
@@ -99,7 +99,7 @@ func (w *MockCRMContactsWorkflow) pipeline() *pipeline[salesforce.RawContact] {
 	}
 }
 
-func (w *MockCRMContactsWorkflow) upsert(ctx context.Context, c crm.Contact, write mockcrm.ContactWrite) error {
+func (w *MockCRMContactsWorkflow) upsert(ctx context.Context, c schemas.Contact, write mockcrm.ContactWrite) error {
 	src := xref.Ref{System: salesforceSystem, ID: c.ExternalID}
 	link := func(crmID string) error {
 		return w.XRef.Link(ctx, src, xref.Ref{System: mockcrm.SourceSystem, ID: crmID})

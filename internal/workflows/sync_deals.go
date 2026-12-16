@@ -6,9 +6,9 @@ import (
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
-	crmmapping "nexus/internal/mapping/crm"
+	"nexus/internal/mapping"
 	"nexus/internal/runs"
-	"nexus/internal/schemas/crm"
+	"nexus/internal/schemas"
 )
 
 const (
@@ -43,7 +43,7 @@ type SyncDealsWorkflow struct {
 }
 
 func (w *SyncDealsWorkflow) ID() string        { return DealsWorkflowID }
-func (w *SyncDealsWorkflow) Schema() string    { return crm.DealSchemaV1 }
+func (w *SyncDealsWorkflow) Schema() string    { return schemas.DealSchemaV1 }
 func (w *SyncDealsWorkflow) CursorKey() string { return DealsCursorKey }
 
 func (w *SyncDealsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
@@ -60,19 +60,19 @@ func (w *SyncDealsWorkflow) pipeline() *pipeline[mockcrm.RawDeal] {
 	return &pipeline[mockcrm.RawDeal]{
 		Deps:         w.Deps,
 		id:           DealsWorkflowID,
-		schema:       crm.DealSchemaV1,
+		schema:       schemas.DealSchemaV1,
 		cursorKey:    DealsCursorKey,
 		sourceSystem: mockcrm.SourceSystem,
 		poll:         w.Source.PollDeals,
 		isRetryable:  mockcrm.IsRetryable,
 		rawID:        func(r mockcrm.RawDeal) string { return r.ID },
-		rawUpdatedAt: crmmapping.MockCRMDealUpdatedAt,
+		rawUpdatedAt: mapping.MockCRMDealUpdatedAt,
 		mapRaw: func(raw mockcrm.RawDeal) (mapped, error) {
-			d, err := crmmapping.FromMockCRMDeal(raw)
+			d, err := mapping.FromMockCRMDeal(raw)
 			if err != nil {
 				return mapped{}, err
 			}
-			target := crmmapping.ToSalesforceOpportunity(d)
+			target := mapping.ToSalesforceOpportunity(d)
 			return mapped{
 				canonical:   d,
 				fingerprint: d.Fingerprint(),

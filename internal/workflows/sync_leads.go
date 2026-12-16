@@ -6,9 +6,9 @@ import (
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
-	crmmapping "nexus/internal/mapping/crm"
+	"nexus/internal/mapping"
 	"nexus/internal/runs"
-	"nexus/internal/schemas/crm"
+	"nexus/internal/schemas"
 )
 
 const (
@@ -36,7 +36,7 @@ type SyncLeadsWorkflow struct {
 }
 
 func (w *SyncLeadsWorkflow) ID() string        { return LeadsWorkflowID }
-func (w *SyncLeadsWorkflow) Schema() string    { return crm.LeadSchemaV1 }
+func (w *SyncLeadsWorkflow) Schema() string    { return schemas.LeadSchemaV1 }
 func (w *SyncLeadsWorkflow) CursorKey() string { return LeadsCursorKey }
 
 func (w *SyncLeadsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
@@ -53,19 +53,19 @@ func (w *SyncLeadsWorkflow) pipeline() *pipeline[mockcrm.RawLead] {
 	return &pipeline[mockcrm.RawLead]{
 		Deps:         w.Deps,
 		id:           LeadsWorkflowID,
-		schema:       crm.LeadSchemaV1,
+		schema:       schemas.LeadSchemaV1,
 		cursorKey:    LeadsCursorKey,
 		sourceSystem: mockcrm.SourceSystem,
 		poll:         w.Source.PollLeads,
 		isRetryable:  mockcrm.IsRetryable,
 		rawID:        func(r mockcrm.RawLead) string { return r.ID },
-		rawUpdatedAt: crmmapping.MockCRMLeadUpdatedAt,
+		rawUpdatedAt: mapping.MockCRMLeadUpdatedAt,
 		mapRaw: func(raw mockcrm.RawLead) (mapped, error) {
-			l, err := crmmapping.FromMockCRMLead(raw)
+			l, err := mapping.FromMockCRMLead(raw)
 			if err != nil {
 				return mapped{}, err
 			}
-			target := crmmapping.ToSalesforceLead(l)
+			target := mapping.ToSalesforceLead(l)
 			return mapped{
 				canonical:   l,
 				fingerprint: l.Fingerprint(),

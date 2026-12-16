@@ -13,7 +13,7 @@ import (
 
 // RawContact is Salesforce's Contact shape, decoded straight from the SOQL
 // query response. Mapping into the canonical schema happens in
-// internal/mapping/crm.
+// internal/mapping.
 type RawContact struct {
 	ID             string    `json:"Id"`
 	FirstName      string    `json:"FirstName"`

@@ -1,8 +1,8 @@
-package crm
+package mapping
 
 import (
 	"nexus/internal/connectors/sapling"
-	"nexus/internal/schemas/crm"
+	"nexus/internal/schemas"
 )
 
 // ToSAPling maps a canonical Contact into an ERP Customer. The ERP models
@@ -13,7 +13,7 @@ import (
 //
 // ExternalRef is "<source system>:<source id>", the ERP's de-duplication key
 // (the ERP has no native upsert), namespaced so two sources can't collide.
-func ToSAPling(c crm.Contact) sapling.RawCustomer {
+func ToSAPling(c schemas.Contact) sapling.RawCustomer {
 	name := c.Company
 	if name == "" {
 		name = c.FullName()

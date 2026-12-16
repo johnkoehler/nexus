@@ -1,4 +1,4 @@
-package crm
+package mapping
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 
 func loadFixture(t *testing.T) map[string]mockcrm.RawContact {
 	t.Helper()
-	b, err := os.ReadFile("../../../testdata/mockcrm_contacts.json")
+	b, err := os.ReadFile("../../testdata/mockcrm_contacts.json")
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
 	}

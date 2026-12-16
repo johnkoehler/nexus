@@ -1,15 +1,15 @@
-// Package crm contains domain-scoped canonical schemas for CRM entities
-// (crm.contact.v1, ...). Each schema carries only the fields needed for
+// Package schemas contains the canonical, system-neutral schemas
+// (contact.v1, ...). Each schema carries only the fields needed for
 // sync/orchestration — system-specific quirks stay in the connector and
 // mapping layers.
-package crm
+package schemas
 
 import (
 	"fmt"
 	"time"
 )
 
-const ContactSchemaV1 = "crm.contact.v1"
+const ContactSchemaV1 = "contact.v1"
 
 // Note is one timestamped free-text note on a contact.
 type Note struct {

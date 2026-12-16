@@ -1,11 +1,11 @@
-package crm
+package mapping
 
 import (
 	"testing"
 	"time"
 
 	"nexus/internal/connectors/salesforce"
-	schema "nexus/internal/schemas/crm"
+	"nexus/internal/schemas"
 )
 
 func TestFromSalesforce(t *testing.T) {
@@ -47,7 +47,7 @@ func TestFromSalesforce(t *testing.T) {
 }
 
 func TestToSAPling(t *testing.T) {
-	c := schema.Contact{SourceSystem: "mockcrm", ExternalID: "c1", FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Company: "Analytical Engines", Phone: "555"}
+	c := schemas.Contact{SourceSystem: "mockcrm", ExternalID: "c1", FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Company: "Analytical Engines", Phone: "555"}
 	got := ToSAPling(c)
 	if got.Name != "Analytical Engines" || got.Email != "ada@example.com" || got.ExternalRef != "mockcrm:c1" {
 		t.Fatalf("got %+v", got)
@@ -63,7 +63,7 @@ func TestToSAPling(t *testing.T) {
 }
 
 func TestToMockCRM(t *testing.T) {
-	c := schema.Contact{FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Phone: "555", Company: "ignored"}
+	c := schemas.Contact{FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Phone: "555", Company: "ignored"}
 	got := ToMockCRM(c)
 	if got.Name != "Ada Lovelace" || got.Email != "ada@example.com" || got.Phone != "555" {
 		t.Fatalf("got %+v", got)
