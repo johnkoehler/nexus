@@ -29,6 +29,49 @@ type RawContact struct {
 	NexusExternalID string `json:"Nexus_External_Id__c,omitempty"`
 }
 
+// UnmarshalJSON accepts Salesforce's datetime format, "2026-12-09T13:54:50.000+0000"
+// (offset without a colon), as well as RFC 3339, which is what Nexus itself
+// marshals (run payloads, fixtures) and so what replay feeds back in.
+func (c *RawContact) UnmarshalJSON(data []byte) error {
+	type plain RawContact // drops this method, avoiding recursion
+	aux := struct {
+		*plain
+		SystemModstamp string `json:"SystemModstamp"`
+	}{plain: (*plain)(c)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	t, err := parseSalesforceTime(aux.SystemModstamp)
+	if err != nil {
+		return fmt.Errorf("SystemModstamp: %w", err)
+	}
+	c.SystemModstamp = t
+	return nil
+}
+
+var salesforceTimeLayouts = []string{
+	"2006-01-02T15:04:05.000Z0700", // Salesforce: ...50.000+0000
+	"2006-01-02T15:04:05Z0700",
+	time.RFC3339Nano,
+}
+
+func parseSalesforceTime(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	var firstErr error
+	for _, layout := range salesforceTimeLayouts {
+		t, err := time.Parse(layout, s)
+		if err == nil {
+			return t.UTC(), nil
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	return time.Time{}, firstErr
+}
+
 type queryResponse struct {
 	Records []RawContact `json:"records"`
 }

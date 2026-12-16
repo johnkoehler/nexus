@@ -2,6 +2,7 @@ package salesforce
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,5 +45,27 @@ func TestClient_PollContacts(t *testing.T) {
 	}
 	if first.SystemModstamp.IsZero() {
 		t.Errorf("SystemModstamp not parsed")
+	}
+}
+
+func TestRawContact_DecodesSalesforceAndRFC3339Timestamps(t *testing.T) {
+	want := time.Date(2026, 12, 9, 13, 54, 50, 0, time.UTC)
+	for _, ts := range []string{"2026-12-09T13:54:50.000+0000", "2026-12-09T13:54:50.000Z", "2026-12-09T13:54:50Z", "2026-12-09T15:54:50+02:00"} {
+		var c RawContact
+		if err := json.Unmarshal([]byte(`{"Id":"003X","LastName":"L","Nexus_External_Id__c":"c1","SystemModstamp":"`+ts+`"}`), &c); err != nil {
+			t.Fatalf("%s: %v", ts, err)
+		}
+		if !c.SystemModstamp.Equal(want) || c.ID != "003X" || c.LastName != "L" || c.NexusExternalID != "c1" {
+			t.Errorf("%s: got %+v", ts, c)
+		}
+	}
+	// Round trip (run payloads are marshalled, then replayed).
+	b, _ := json.Marshal(RawContact{ID: "1", SystemModstamp: want})
+	var back RawContact
+	if err := json.Unmarshal(b, &back); err != nil || !back.SystemModstamp.Equal(want) {
+		t.Fatalf("round trip: %+v %v", back, err)
+	}
+	if err := json.Unmarshal([]byte(`{"SystemModstamp":"nope"}`), &back); err == nil {
+		t.Fatal("garbage timestamp must fail")
 	}
 }
