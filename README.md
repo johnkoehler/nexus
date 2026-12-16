@@ -7,6 +7,8 @@ Salesforce and the sibling **SAPling** (`../SAPling`) (or offline
 fixtures). See [AGENTS.md](AGENTS.md) for the full
 architecture and scope.
 
+![Nexus architecture: Mock CRM, Salesforce and SAPling each connect through their own connector and mapper to the canonical model](Docs/architecture.svg)
+
 ## Running both systems
 
 ```sh
