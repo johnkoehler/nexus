@@ -13,8 +13,11 @@ type Status string
 const (
 	StatusSynced            Status = "SYNCED"
 	StatusSkippedIdempotent Status = "SKIPPED_IDEMPOTENT"
-	StatusValidationFailed  Status = "VALIDATION_FAILED"
-	StatusTargetError       Status = "TARGET_ERROR"
+	// StatusSkippedOrigin: the record was created by Nexus from the target
+	// system's own data, so writing it back would echo it in a loop.
+	StatusSkippedOrigin    Status = "SKIPPED_ORIGIN"
+	StatusValidationFailed Status = "VALIDATION_FAILED"
+	StatusTargetError      Status = "TARGET_ERROR"
 )
 
 // Record is one record's outcome from one workflow run cycle.

@@ -51,7 +51,7 @@ When building `internal/connectors/mockcrm`, align directly with the Mock CRM's 
 
 ## Workflow Naming
 
-Workflow IDs are `<target system>/<flow>`: `salesforce/sync_contacts`, `sapling/sync_contacts`, `fanout/sync_contacts` (one poll, writes to every target), `salesforce/sync_leads`, `salesforce/sync_deals`. Each has its own cursor key (`mockcrm:contacts:<target>`), so workflows over the same source advance independently. IDs contain a slash, so web routes use the path-escaped form (`/workflows/salesforce%2Fsync_contacts`).
+Workflow IDs are `<target system>/<flow>`: `salesforce/sync_contacts`, `mockcrm/sync_contacts` (Salesforce -> Mock CRM, the reverse direction), `sapling/sync_contacts`, `fanout/sync_contacts` (one poll, writes to every target), `salesforce/sync_leads`, `salesforce/sync_deals`. Each has its own cursor key (`mockcrm:contacts:<target>`), so workflows over the same source advance independently. IDs contain a slash, so web routes use the path-escaped form (`/workflows/salesforce%2Fsync_contacts`).
 
 ---
 
@@ -95,7 +95,7 @@ Use these progressive exercises to explore iPaaS architecture end-to-end:
 2. **Idempotency & Cursor Reset:** Click **Reset Cursor** in Nexus (or trigger `POST /api/admin/reset` in Mock CRM) and verify already-synced records resolve to `SKIPPED_IDEMPOTENT` via `(workflow_id, source_system, source_id, payload_hash)`.
 3. **Referential Dependency Ordering:** Sync `Deals` by resolving or upserting the linked `Contact` first so foreign-key (`contactId`) constraints never fail on out-of-order updates.
 4. **Webhook + Polling Hybrid:** Point Mock CRM's `WEBHOOK_URL` at Nexus (`POST /webhooks/mockcrm`). On `created`/`updated`, fetch the latest record via `GET /api/{resource}/{id}` (thin-event pattern) rather than trusting webhook payload order alone.
-5. **Bi-Directional Sync & Echo Suppression:** Sync updates in both directions without infinite loops by tracking last-synced payload hashes or origin metadata in `internal/idempotency`.
+5. **Bi-Directional Sync & Echo Suppression:** (started for contacts: `mockcrm/sync_contacts` + the `xref` table + `SKIPPED_ORIGIN`; ownership follows origin, no per-field conflict resolution yet) Sync updates in both directions without infinite loops by tracking last-synced payload hashes or origin metadata in `internal/idempotency`.
 
 ---
 

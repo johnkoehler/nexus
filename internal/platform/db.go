@@ -45,6 +45,15 @@ CREATE TABLE IF NOT EXISTS runs (
 	error             TEXT NOT NULL DEFAULT '',
 	created_at        TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS xref (
+	source_system TEXT NOT NULL,
+	source_id     TEXT NOT NULL,
+	target_system TEXT NOT NULL,
+	target_id     TEXT NOT NULL,
+	PRIMARY KEY (source_system, source_id, target_system)
+);
+CREATE INDEX IF NOT EXISTS xref_target_idx ON xref (target_system, target_id);
+
 CREATE INDEX IF NOT EXISTS runs_created_idx ON runs (created_at DESC, id DESC);
 `
 
@@ -147,7 +156,7 @@ func (r *DBResetter) Reset(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 
-	for _, table := range []string{"cursors", "idempotency_ledger", "runs"} {
+	for _, table := range []string{"cursors", "idempotency_ledger", "runs", "xref"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return fmt.Errorf("clear %s: %w", table, err)
 		}

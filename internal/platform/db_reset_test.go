@@ -17,6 +17,7 @@ func TestDBResetter_ClearsAllState(t *testing.T) {
 		`INSERT INTO cursors VALUES ('k','v','t')`,
 		`INSERT INTO idempotency_ledger VALUES ('w','s','1','h','t')`,
 		`INSERT INTO runs (workflow_id, external_id, status, created_at) VALUES ('w','1','SYNCED','t')`,
+		`INSERT INTO xref VALUES ('salesforce','a','mockcrm','b')`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -28,7 +29,7 @@ func TestDBResetter_ClearsAllState(t *testing.T) {
 		t.Fatalf("Reset: %v", err)
 	}
 
-	for _, table := range []string{"cursors", "idempotency_ledger", "runs"} {
+	for _, table := range []string{"cursors", "idempotency_ledger", "runs", "xref"} {
 		var n int
 		if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s: count=%d err=%v, want 0", table, n, err)

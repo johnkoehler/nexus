@@ -61,3 +61,11 @@ func TestToSAPling(t *testing.T) {
 		t.Fatalf("single name: name = %q", got.Name)
 	}
 }
+
+func TestToMockCRM(t *testing.T) {
+	c := schema.Contact{FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Phone: "555", Company: "ignored"}
+	got := ToMockCRM(c)
+	if got.Name != "Ada Lovelace" || got.Email != "ada@example.com" || got.Phone != "555" {
+		t.Fatalf("got %+v", got)
+	}
+}

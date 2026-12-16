@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"nexus/internal/idempotency"
 	"nexus/internal/platform"
 	"nexus/internal/runs"
+	"nexus/internal/xref"
 )
 
 // Workflow is what the web UI and main.go need from every sync workflow,
@@ -29,6 +31,10 @@ type Workflow interface {
 	PreviewJSON(payload string) (Preview, error)
 }
 
+// ErrSkipOrigin, returned (wrapped, with a reason) from a prepare or push
+// step, marks the record SKIPPED_ORIGIN instead of failing it.
+var ErrSkipOrigin = errors.New("skipped: record originated in the target")
+
 // Preview is the result of a dry-run mapping.
 type Preview struct {
 	CanonicalJSON  string
@@ -46,6 +52,11 @@ type Deps struct {
 	// value means a single attempt. A failed push is not retried in-line:
 	// it freezes the cursor and is retried by the next cycle.
 	Retry platform.RetryPolicy
+
+	// XRef maps records across systems. Workflows that write to a target
+	// which assigns its own IDs (Mock CRM), or that must not echo records
+	// back to where they came from, need it; others ignore it.
+	XRef xref.Store
 
 	// Runs is optional. When set, every record outcome is persisted for
 	// the web UI; when nil, recording is silently skipped.
@@ -115,7 +126,7 @@ func (p *pipeline[R]) run(ctx context.Context) error {
 			return err
 		}
 		switch rec.Status {
-		case runs.StatusSynced, runs.StatusSkippedIdempotent:
+		case runs.StatusSynced, runs.StatusSkippedIdempotent, runs.StatusSkippedOrigin:
 			advance(updatedAt)
 		case runs.StatusValidationFailed:
 			// Not retryable: the same payload fails the same way. Move past
@@ -191,13 +202,20 @@ func (p *pipeline[R]) process(ctx context.Context, raw R, checkLedger bool) (run
 		}
 	}
 
+	skipOrFail := func(err error) (runs.Record, idempotency.Key, time.Time) {
+		if errors.Is(err, ErrSkipOrigin) {
+			rec.Status, rec.Error = runs.StatusSkippedOrigin, err.Error()
+			return rec, key, m.updatedAt
+		}
+		return fail(runs.StatusTargetError, err)
+	}
 	if m.prepare != nil {
 		if err := m.prepare(ctx); err != nil {
-			return fail(runs.StatusTargetError, err)
+			return skipOrFail(err)
 		}
 	}
 	if err := m.push(ctx); err != nil {
-		return fail(runs.StatusTargetError, err)
+		return skipOrFail(err)
 	}
 
 	rec.Status = runs.StatusSynced

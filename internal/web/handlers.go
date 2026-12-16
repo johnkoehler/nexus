@@ -45,7 +45,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		switch rec.Status {
 		case runs.StatusSynced:
 			view.SyncedCount++
-		case runs.StatusSkippedIdempotent:
+		case runs.StatusSkippedIdempotent, runs.StatusSkippedOrigin:
 			view.SkippedCount++
 		case runs.StatusValidationFailed, runs.StatusTargetError:
 			view.ErrorCount++

@@ -37,7 +37,7 @@ type queryResponse struct {
 // oldest-first so the caller can advance its cursor incrementally.
 func (c *Client) PollContacts(ctx context.Context, since time.Time) ([]RawContact, error) {
 	soql := fmt.Sprintf(
-		"SELECT Id, FirstName, LastName, Email, Phone, AccountId, SystemModstamp FROM Contact WHERE SystemModstamp > %s ORDER BY SystemModstamp ASC",
+		"SELECT Id, FirstName, LastName, Email, Phone, AccountId, SystemModstamp, Nexus_External_Id__c FROM Contact WHERE SystemModstamp > %s ORDER BY SystemModstamp ASC",
 		soqlDateTime(since),
 	)
 

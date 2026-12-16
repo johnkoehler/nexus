@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -124,4 +126,42 @@ func TestClient_ErrorClassification(t *testing.T) {
 			t.Errorf("err = %v, want retryable network error", err)
 		}
 	})
+}
+
+func TestClient_WriteContacts(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+r.URL.Path+" "+string(body))
+		switch {
+		case r.Method == "GET":
+			w.Write([]byte(`[{"id":"c1","email":"Ada@Example.com"},{"id":"c2","email":"b@example.com"}]`))
+		case r.Method == "POST":
+			w.WriteHeader(201)
+			w.Write([]byte(`{"id":"c3"}`))
+		default:
+			w.Write([]byte(`{"id":"c1"}`))
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "t", srv.Client())
+	ctx := context.Background()
+
+	w := ContactWrite{Name: "Ada Lovelace", Email: "ada@example.com", Phone: "555"}
+	if created, err := c.CreateContact(ctx, w); err != nil || created.ID != "c3" {
+		t.Fatalf("create: %+v %v", created, err)
+	}
+	if _, err := c.UpdateContact(ctx, "c1", w); err != nil {
+		t.Fatal(err)
+	}
+	if found, ok, err := c.FindContactByEmail(ctx, "ADA@example.com"); err != nil || !ok || found.ID != "c1" {
+		t.Fatalf("find: %+v %v %v", found, ok, err)
+	}
+	if _, ok, _ := c.FindContactByEmail(ctx, "nobody@example.com"); ok {
+		t.Fatal("unexpected match")
+	}
+	want := `POST /api/contacts {"name":"Ada Lovelace","email":"ada@example.com","phone":"555"}`
+	if got[0] != want || !strings.HasPrefix(got[1], "PATCH /api/contacts/c1 ") {
+		t.Fatalf("requests = %q", got)
+	}
 }

@@ -35,8 +35,15 @@ auto-poll switch:
 |---|---|
 | `salesforce/sync_contacts` | Mock CRM contacts -> Salesforce Contact |
 | `sapling/sync_contacts` | Mock CRM contacts -> ERP Customer (name = company, `externalRef` = `mockcrm:<id>`) |
+| `mockcrm/sync_contacts` | Salesforce contacts -> Mock CRM (the reverse; links by email, never overwrites company/notes) |
 | `fanout/sync_contacts` | One poll, one mapping, writes to both targets |
 | `salesforce/sync_leads`, `salesforce/sync_deals` | Leads and Deals -> Salesforce |
+
+Running both contact directions is safe: a contact belongs to the system it was
+created in. Contacts Nexus wrote into Salesforce are skipped when polling it, and
+Mock CRM contacts created from Salesforce (tracked in the `xref` table) aren't
+pushed back; both show as `SKIPPED_ORIGIN`. Offline, the Salesforce fixture
+starts with two sample contacts for `mockcrm/sync_contacts` to pull.
 
 An existing `nexus.db` is migrated in place from the old `sync-*` IDs on start.
 

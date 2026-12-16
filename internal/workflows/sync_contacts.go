@@ -17,6 +17,7 @@ import (
 	"nexus/internal/platform"
 	"nexus/internal/runs"
 	"nexus/internal/schemas/crm"
+	"nexus/internal/xref"
 )
 
 const (
@@ -87,6 +88,21 @@ func contactsPipeline(d Deps, id, cursorKey string, src ContactSource, to contac
 	}
 }
 
+// createdFromSalesforce reports whether Mock CRM contact crmID was created by
+// mockcrm/sync_contacts from a Salesforce contact. Pushing it back would
+// create a duplicate there, so the Salesforce-bound writes skip it.
+func (d Deps) createdFromSalesforce(ctx context.Context, crmID string) (bool, error) {
+	if d.XRef == nil {
+		return false, nil
+	}
+	_, ok, err := d.XRef.Origin(ctx, xref.Ref{System: mockcrm.SourceSystem, ID: crmID}, salesforceSystem)
+	return ok, err
+}
+
+func skipEcho(c crm.Contact) error {
+	return fmt.Errorf("%w: mockcrm contact %s was created from a salesforce contact", ErrSkipOrigin, c.ExternalID)
+}
+
 // SalesforceContactsWorkflow syncs Contacts one-directionally from Mock CRM
 // into Salesforce: poll for contacts changed since the last cursor, map to
 // crm.contact.v1, skip anything whose content was already synced, push, then
@@ -148,7 +164,14 @@ func (w *SalesforceContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 
 func (w *SalesforceContactsWorkflow) target(c crm.Contact) (any, func(context.Context) error) {
 	t := crmmapping.ToSalesforce(c)
-	return t, func(ctx context.Context) error { return w.Sink.UpsertContact(ctx, t) }
+	return t, func(ctx context.Context) error {
+		if echo, err := w.createdFromSalesforce(ctx, c.ExternalID); err != nil {
+			return err
+		} else if echo {
+			return skipEcho(c)
+		}
+		return w.Sink.UpsertContact(ctx, t)
+	}
 }
 
 // ERPContactsWorkflow syncs Contacts one-directionally from Mock CRM into the
@@ -222,8 +245,13 @@ func (w *FanoutContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 		t := fanoutTarget{Salesforce: crmmapping.ToSalesforce(c), SAPling: crmmapping.ToSAPling(c)}
 		return t, func(ctx context.Context) error {
 			var errs []error
-			if err := w.Salesforce.UpsertContact(ctx, t.Salesforce); err != nil {
-				errs = append(errs, fmt.Errorf("salesforce: %w", err))
+			// A contact created from Salesforce still goes to the ERP, just not back to Salesforce.
+			if echo, err := w.createdFromSalesforce(ctx, c.ExternalID); err != nil {
+				errs = append(errs, err)
+			} else if !echo {
+				if err := w.Salesforce.UpsertContact(ctx, t.Salesforce); err != nil {
+					errs = append(errs, fmt.Errorf("salesforce: %w", err))
+				}
 			}
 			if err := w.ERP.UpsertCustomer(ctx, t.SAPling); err != nil {
 				errs = append(errs, fmt.Errorf("sapling: %w", err))

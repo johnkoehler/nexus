@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const externalIDField = "Nexus_External_Id__c"
@@ -90,6 +92,10 @@ func NewFixtureSink() *FixtureSink {
 func (f *FixtureSink) UpsertContact(_ context.Context, raw RawContact) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// Like Salesforce, assign an Id to a record Nexus creates.
+	if raw.ID == "" {
+		raw.ID = "003NEXUS-" + raw.NexusExternalID
+	}
 	return f.contacts.put("Contact", raw.NexusExternalID, raw)
 }
 
@@ -103,6 +109,30 @@ func (f *FixtureSink) UpsertOpportunity(_ context.Context, raw RawOpportunity) e
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.opportunities.put("Opportunity", raw.NexusExternalID, raw)
+}
+
+// AddContact seeds a contact that "already exists" in the fixture org, as if
+// created there by a user rather than written by Nexus: it gets a Salesforce
+// ID and no Nexus external ID. PollContacts returns it.
+func (f *FixtureSink) AddContact(raw RawContact) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.contacts.put("Contact", raw.ID, raw)
+}
+
+// PollContacts returns contacts modified strictly after since, oldest first,
+// like the SOQL query the real client runs.
+func (f *FixtureSink) PollContacts(_ context.Context, since time.Time) ([]RawContact, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []RawContact
+	for _, c := range f.contacts.all() {
+		if c.SystemModstamp.After(since) {
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].SystemModstamp.Before(out[j].SystemModstamp) })
+	return out, nil
 }
 
 func (f *FixtureSink) Contacts() []RawContact {

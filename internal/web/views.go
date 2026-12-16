@@ -18,7 +18,7 @@ var templateFuncs = template.FuncMap{
 		switch s {
 		case runs.StatusSynced:
 			return "badge badge-ok"
-		case runs.StatusSkippedIdempotent:
+		case runs.StatusSkippedIdempotent, runs.StatusSkippedOrigin:
 			return "badge badge-skip"
 		case runs.StatusValidationFailed, runs.StatusTargetError:
 			return "badge badge-error"
@@ -107,6 +107,8 @@ type mappingResult struct {
 // sampleFor returns an example raw Mock CRM record for a workflow's mapping preview.
 func sampleFor(workflowID string) string {
 	switch workflowID {
+	case workflows.MockCRMContactsWorkflowID:
+		return sampleSalesforceContactJSON
 	case workflows.LeadsWorkflowID:
 		return sampleMockCRMLeadJSON
 	case workflows.DealsWorkflowID:
@@ -115,6 +117,16 @@ func sampleFor(workflowID string) string {
 		return sampleMockCRMContactJSON
 	}
 }
+
+const sampleSalesforceContactJSON = `{
+  "Id": "003Salesforce01",
+  "FirstName": "Ada",
+  "LastName": "Lovelace",
+  "Email": "ada@example.com",
+  "Phone": "555-0100",
+  "AccountId": "001Account01",
+  "SystemModstamp": "2026-12-14T08:00:00Z"
+}`
 
 const sampleMockCRMContactJSON = `{
   "id": "c1",

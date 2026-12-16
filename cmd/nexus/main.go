@@ -22,6 +22,7 @@ import (
 	"nexus/internal/runs"
 	"nexus/internal/web"
 	"nexus/internal/workflows"
+	"nexus/internal/xref"
 )
 
 func main() {
@@ -61,13 +62,16 @@ func main() {
 		workflows.ContactSink
 		workflows.LeadSink
 		workflows.DealSink
+		workflows.SalesforceContactSource
 	}
 	sfTarget := "offline fixture (no sandbox configured)"
 	if cfg.SalesforceBaseURL != "" {
 		sink = salesforce.NewClient(cfg.SalesforceBaseURL, cfg.SalesforceAccessToken, &http.Client{Timeout: 15 * time.Second})
 		sfTarget = cfg.SalesforceBaseURL
 	} else {
-		sink = salesforce.NewFixtureSink()
+		fixture := salesforce.NewFixtureSink()
+		seedFixtureContacts(fixture)
+		sink = fixture
 		logger.Warn("salesforce not configured; using offline in-memory fixture target")
 	}
 
@@ -87,17 +91,19 @@ func main() {
 		Ledger:  ledger,
 		Logger:  logger,
 		Runs:    runsStore,
+		XRef:    xref.NewSQLiteStore(db),
 		Retry:   platform.RetryPolicy{MaxAttempts: 3, BaseDelay: 500 * time.Millisecond, MaxDelay: 5 * time.Second},
 	}
 	contacts := &workflows.SalesforceContactsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
 	erpContacts := &workflows.ERPContactsWorkflow{Deps: deps, Source: crmClient, Sink: erpSink}
 	fanoutContacts := &workflows.FanoutContactsWorkflow{Deps: deps, Source: crmClient, Salesforce: sink, ERP: erpSink}
+	mockcrmContacts := &workflows.MockCRMContactsWorkflow{Deps: deps, Source: sink, Sink: crmClient}
 	leads := &workflows.SyncLeadsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
 	deals := &workflows.SyncDealsWorkflow{Deps: deps, Source: crmClient, Sink: sink, Contacts: contacts}
 
 	// Contacts run first each cycle; deals also ensure their own contact, so
 	// order is a courtesy rather than a correctness requirement.
-	all := []workflows.Workflow{contacts, erpContacts, fanoutContacts, leads, deals}
+	all := []workflows.Workflow{contacts, erpContacts, fanoutContacts, mockcrmContacts, leads, deals}
 
 	autoPoll := platform.NewSQLiteAutoPollStore(db, cfg.AutoPoll)
 
@@ -133,4 +139,14 @@ func main() {
 
 	wg.Wait()
 	logger.Info("nexus shut down")
+}
+
+// seedFixtureContacts puts two contacts in the offline Salesforce fixture as
+// if users had created them there, so mockcrm/sync_contacts has something to
+// pull without a sandbox. One shares an email with a seeded Mock CRM contact
+// (it gets linked, not duplicated); one is new.
+func seedFixtureContacts(f *salesforce.FixtureSink) {
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	f.AddContact(salesforce.RawContact{ID: "003FIXTURE01", FirstName: "Hermione", LastName: "Granger", Email: "hermione@ministryofmagic.org", Phone: "555-0199", SystemModstamp: now.Add(-48 * time.Hour)})
+	f.AddContact(salesforce.RawContact{ID: "003FIXTURE02", FirstName: "Minerva", LastName: "McGonagall", Email: "minerva@hogwarts.edu", Phone: "555-0142", SystemModstamp: now.Add(-24 * time.Hour)})
 }
