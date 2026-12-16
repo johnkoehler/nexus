@@ -1,16 +1,16 @@
-package mapping
+package salesforce
 
 import (
 	"fmt"
 
-	"nexus/internal/connectors/salesforce"
+	connector "nexus/internal/connectors/salesforce"
 	"nexus/internal/schemas"
 )
 
-// FromSalesforce maps a raw Salesforce Contact into the canonical schema.
+// ToContact maps a raw Salesforce Contact into the canonical schema.
 // The Salesforce account link is not carried: the canonical contact has no
 // account concept (Mock CRM only has a plain company string).
-func FromSalesforce(raw salesforce.RawContact) (schemas.Contact, error) {
+func ToContact(raw connector.RawContact) (schemas.Contact, error) {
 	c := schemas.Contact{
 		Schema:          schemas.ContactSchemaV1,
 		SourceSystem:    "salesforce",

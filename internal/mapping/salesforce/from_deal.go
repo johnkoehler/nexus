@@ -1,7 +1,7 @@
-package mapping
+package salesforce
 
 import (
-	"nexus/internal/connectors/salesforce"
+	connector "nexus/internal/connectors/salesforce"
 	"nexus/internal/schemas"
 )
 
@@ -14,15 +14,15 @@ var salesforceStage = map[string]string{
 	schemas.StageLost:        "Closed Lost",
 }
 
-// ToSalesforceOpportunity maps a canonical Deal into a Salesforce
+// FromDeal maps a canonical Deal into a Salesforce
 // Opportunity. The deal's owner has no Salesforce User to resolve to here,
 // so it is dropped.
-func ToSalesforceOpportunity(d schemas.Deal) salesforce.RawOpportunity {
+func FromDeal(d schemas.Deal) connector.RawOpportunity {
 	closeDate := ""
 	if !d.ExpectedCloseDate.IsZero() {
 		closeDate = d.ExpectedCloseDate.Format("2006-01-02")
 	}
-	return salesforce.RawOpportunity{
+	return connector.RawOpportunity{
 		Name:                   d.Title,
 		Amount:                 d.Value,
 		StageName:              salesforceStage[d.Stage],

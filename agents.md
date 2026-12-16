@@ -70,7 +70,10 @@ nexus/
 │   │   ├── mockcrm/              # Mock CRM client (updated_since poller, CRUD, health, raw DTOs)
 │   │   └── salesforce/           # Salesforce client / fixture adapter & raw payload types
 │   ├── schemas/                  # Canonical, system-neutral contracts & validation: contact.go, lead.go, deal.go (one file per entity)
-│   ├── mapping/                  # Deterministic raw <-> canonical transformation, one file per pair: mockcrm_to_contact.go, contact_to_erp.go, ...
+│   ├── mapping/                  # Pure raw <-> canonical transformation, one folder per system
+│   │   ├── mockcrm/              # to_contact.go, to_lead.go, to_deal.go (Mock CRM -> canonical), from_contact.go (canonical -> Mock CRM write)
+│   │   ├── salesforce/           # to_contact.go (Salesforce -> canonical), from_contact.go, from_lead.go, from_deal.go (canonical -> Salesforce)
+│   │   └── sapling/              # from_contact.go (canonical -> SAPling customer)
 │   ├── workflows/                # Orchestration loops, webhook handlers, dependency order & retries
 │   ├── idempotency/              # Deduplication keys, content hashes, external-ID cross-reference map
 │   ├── runs/                     # SQLite-backed per-record run history (source/canonical/target payloads)
@@ -144,7 +147,7 @@ The goal of the UI is **seeing and poking at** the sync, not authoring it — sc
 
 * Plain `net/http` + `html/template`, templates and CSS embedded with `//go:embed`. No Node, no JS bundler, no frontend framework.
 * Served from `cmd/nexus` on `NEXUS_WEB_ADDR` (`:8081`) alongside the poll loop — one process, two listeners (UI + webhook receiver).
-* Read-mostly: reads workflow/cursor/XID state from `internal/platform` & `internal/idempotency`, mapping functions from `internal/mapping`, and persisted per-record outcomes from `internal/runs` (`nexus.db` SQLite).
+* Read-mostly: reads workflow/cursor/XID state from `internal/platform` & `internal/idempotency`, mapping functions from `internal/mapping/<system>`, and persisted per-record outcomes from `internal/runs` (`nexus.db` SQLite).
 
 **Screens, in build order:**
 

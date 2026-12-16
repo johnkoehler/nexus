@@ -13,7 +13,9 @@ import (
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
 	"nexus/internal/connectors/sapling"
-	"nexus/internal/mapping"
+	mockcrmmap "nexus/internal/mapping/mockcrm"
+	salesforcemap "nexus/internal/mapping/salesforce"
+	saplingmap "nexus/internal/mapping/sapling"
 	"nexus/internal/platform"
 	"nexus/internal/runs"
 	"nexus/internal/schemas"
@@ -70,9 +72,9 @@ func contactsPipeline(d Deps, id, cursorKey string, src ContactSource, to contac
 		poll:         src.PollContacts,
 		isRetryable:  mockcrm.IsRetryable,
 		rawID:        func(r mockcrm.RawContact) string { return r.ID },
-		rawUpdatedAt: mapping.MockCRMUpdatedAt,
+		rawUpdatedAt: mockcrmmap.ContactUpdatedAt,
 		mapRaw: func(raw mockcrm.RawContact) (mapped, error) {
-			c, err := mapping.FromMockCRMContact(raw)
+			c, err := mockcrmmap.ToContact(raw)
 			if err != nil {
 				return mapped{}, err
 			}
@@ -163,7 +165,7 @@ func (w *SalesforceContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 }
 
 func (w *SalesforceContactsWorkflow) target(c schemas.Contact) (any, func(context.Context) error) {
-	t := mapping.ToSalesforce(c)
+	t := salesforcemap.FromContact(c)
 	return t, func(ctx context.Context) error {
 		if echo, err := w.createdFromSalesforce(ctx, c.ExternalID); err != nil {
 			return err
@@ -201,7 +203,7 @@ func (w *ERPContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 }
 
 func (w *ERPContactsWorkflow) target(c schemas.Contact) (any, func(context.Context) error) {
-	t := mapping.ToSAPling(c)
+	t := saplingmap.FromContact(c)
 	return t, func(ctx context.Context) error { return w.Sink.UpsertCustomer(ctx, t) }
 }
 
@@ -242,7 +244,7 @@ type fanoutTarget struct {
 
 func (w *FanoutContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 	return contactsPipeline(w.Deps, FanoutContactsWorkflowID, FanoutContactsCursorKey, w.Source, func(c schemas.Contact) (any, func(context.Context) error) {
-		t := fanoutTarget{Salesforce: mapping.ToSalesforce(c), SAPling: mapping.ToSAPling(c)}
+		t := fanoutTarget{Salesforce: salesforcemap.FromContact(c), SAPling: saplingmap.FromContact(c)}
 		return t, func(ctx context.Context) error {
 			var errs []error
 			// A contact created from Salesforce still goes to the ERP, just not back to Salesforce.

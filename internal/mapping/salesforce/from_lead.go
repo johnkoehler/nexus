@@ -1,7 +1,7 @@
-package mapping
+package salesforce
 
 import (
-	"nexus/internal/connectors/salesforce"
+	connector "nexus/internal/connectors/salesforce"
 	"nexus/internal/schemas"
 )
 
@@ -12,15 +12,15 @@ var salesforceLeadStatus = map[string]string{
 	schemas.LeadDisqualified: "Closed - Not Converted",
 }
 
-// ToSalesforceLead maps a canonical Lead into Salesforce's Lead shape.
+// FromLead maps a canonical Lead into Salesforce's Lead shape.
 // Salesforce requires Company on a Lead; Mock CRM leads may lack one, so
 // fall back to a placeholder rather than failing the write.
-func ToSalesforceLead(l schemas.Lead) salesforce.RawLead {
+func FromLead(l schemas.Lead) connector.RawLead {
 	company := l.Company
 	if company == "" {
 		company = "[not provided]"
 	}
-	return salesforce.RawLead{
+	return connector.RawLead{
 		FirstName:       l.FirstName,
 		LastName:        l.LastName,
 		Email:           l.Email,

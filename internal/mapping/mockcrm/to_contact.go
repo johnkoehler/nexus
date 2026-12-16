@@ -1,21 +1,18 @@
-// Package crm transforms between raw connector payloads and the canonical
-// crm schemas. Transformations here are pure and deterministic; API calls
-// and state updates stay in connectors and workflows.
-package mapping
+package mockcrm
 
 import (
 	"fmt"
 	"strings"
 	"time"
 
-	"nexus/internal/connectors/mockcrm"
+	connector "nexus/internal/connectors/mockcrm"
 	"nexus/internal/schemas"
 )
 
-// FromMockCRMContact maps a raw Mock CRM Contact into the canonical schema.
+// ToContact maps a raw Mock CRM Contact into the canonical schema.
 // Mock CRM quirks handled here: a single `name` string. Its notes
 // and lastContactedAt are CRM-only and are not part of contact.v1.
-func FromMockCRMContact(raw mockcrm.RawContact) (schemas.Contact, error) {
+func ToContact(raw connector.RawContact) (schemas.Contact, error) {
 	first, last := splitName(raw.Name)
 
 	updatedAt, err := parseTime("updatedAt", raw.UpdatedAt)
@@ -24,7 +21,7 @@ func FromMockCRMContact(raw mockcrm.RawContact) (schemas.Contact, error) {
 	}
 	c := schemas.Contact{
 		Schema:          schemas.ContactSchemaV1,
-		SourceSystem:    mockcrm.SourceSystem,
+		SourceSystem:    connector.SourceSystem,
 		ExternalID:      raw.ID,
 		FirstName:       first,
 		LastName:        last,
@@ -62,10 +59,10 @@ func parseTime(field, s string) (time.Time, error) {
 	return t.UTC(), nil
 }
 
-// MockCRMUpdatedAt returns raw's updatedAt, or the zero time if it is
+// ContactUpdatedAt returns raw's updatedAt, or the zero time if it is
 // missing or malformed. Workflows use it to step the cursor past a record
 // that failed mapping, without parsing vendor timestamps themselves.
-func MockCRMUpdatedAt(raw mockcrm.RawContact) time.Time { return lenientTime(raw.UpdatedAt) }
+func ContactUpdatedAt(raw connector.RawContact) time.Time { return lenientTime(raw.UpdatedAt) }
 
 func lenientTime(s string) time.Time {
 	t, err := parseTime("updatedAt", s)

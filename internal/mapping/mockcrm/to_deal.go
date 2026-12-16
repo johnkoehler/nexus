@@ -1,10 +1,10 @@
-package mapping
+package mockcrm
 
 import (
 	"fmt"
 	"time"
 
-	"nexus/internal/connectors/mockcrm"
+	connector "nexus/internal/connectors/mockcrm"
 	"nexus/internal/schemas"
 )
 
@@ -17,9 +17,9 @@ var mockDealStage = map[string]string{
 	"Lost":          schemas.StageLost,
 }
 
-// FromMockCRMDeal maps a raw Mock CRM Deal into the canonical schema. Mock
+// ToDeal maps a raw Mock CRM Deal into the canonical schema. Mock
 // CRM deals reference their contact directly (no Account object).
-func FromMockCRMDeal(raw mockcrm.RawDeal) (schemas.Deal, error) {
+func ToDeal(raw connector.RawDeal) (schemas.Deal, error) {
 	stage, ok := mockDealStage[raw.Stage]
 	if !ok {
 		return schemas.Deal{}, fmt.Errorf("map mockcrm deal %s: unknown stage %q", raw.ID, raw.Stage)
@@ -38,7 +38,7 @@ func FromMockCRMDeal(raw mockcrm.RawDeal) (schemas.Deal, error) {
 
 	d := schemas.Deal{
 		Schema:            schemas.DealSchemaV1,
-		SourceSystem:      mockcrm.SourceSystem,
+		SourceSystem:      connector.SourceSystem,
 		ExternalID:        raw.ID,
 		Title:             raw.Title,
 		Value:             raw.Value,
@@ -54,5 +54,5 @@ func FromMockCRMDeal(raw mockcrm.RawDeal) (schemas.Deal, error) {
 	return d, nil
 }
 
-// MockCRMDealUpdatedAt returns raw's updatedAt, or zero if missing/malformed.
-func MockCRMDealUpdatedAt(raw mockcrm.RawDeal) time.Time { return lenientTime(raw.UpdatedAt) }
+// DealUpdatedAt returns raw's updatedAt, or zero if missing/malformed.
+func DealUpdatedAt(raw connector.RawDeal) time.Time { return lenientTime(raw.UpdatedAt) }

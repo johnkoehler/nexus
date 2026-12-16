@@ -9,7 +9,8 @@ import (
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
-	"nexus/internal/mapping"
+	mockcrmmap "nexus/internal/mapping/mockcrm"
+	salesforcemap "nexus/internal/mapping/salesforce"
 	"nexus/internal/runs"
 	"nexus/internal/schemas"
 	"nexus/internal/xref"
@@ -77,11 +78,11 @@ func (w *MockCRMContactsWorkflow) pipeline() *pipeline[salesforce.RawContact] {
 		rawID:        func(r salesforce.RawContact) string { return r.ID },
 		rawUpdatedAt: func(r salesforce.RawContact) time.Time { return r.SystemModstamp },
 		mapRaw: func(raw salesforce.RawContact) (mapped, error) {
-			c, err := mapping.FromSalesforce(raw)
+			c, err := salesforcemap.ToContact(raw)
 			if err != nil {
 				return mapped{}, err
 			}
-			target := mapping.ToMockCRM(c)
+			target := mockcrmmap.FromContact(c)
 			return mapped{
 				canonical:   c,
 				fingerprint: c.Fingerprint(),

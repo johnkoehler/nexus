@@ -1,11 +1,11 @@
-package mapping
+package mockcrm
 
 import (
 	"fmt"
 	"strings"
 	"time"
 
-	"nexus/internal/connectors/mockcrm"
+	connector "nexus/internal/connectors/mockcrm"
 	"nexus/internal/schemas"
 )
 
@@ -16,8 +16,8 @@ var mockLeadStatus = map[string]string{
 	"Disqualified": schemas.LeadDisqualified,
 }
 
-// FromMockCRMLead maps a raw Mock CRM Lead into the canonical schema.
-func FromMockCRMLead(raw mockcrm.RawLead) (schemas.Lead, error) {
+// ToLead maps a raw Mock CRM Lead into the canonical schema.
+func ToLead(raw connector.RawLead) (schemas.Lead, error) {
 	status, ok := mockLeadStatus[raw.Status]
 	if !ok {
 		return schemas.Lead{}, fmt.Errorf("map mockcrm lead %s: unknown status %q", raw.ID, raw.Status)
@@ -30,7 +30,7 @@ func FromMockCRMLead(raw mockcrm.RawLead) (schemas.Lead, error) {
 
 	l := schemas.Lead{
 		Schema:          schemas.LeadSchemaV1,
-		SourceSystem:    mockcrm.SourceSystem,
+		SourceSystem:    connector.SourceSystem,
 		ExternalID:      raw.ID,
 		FirstName:       first,
 		LastName:        last,
@@ -46,5 +46,5 @@ func FromMockCRMLead(raw mockcrm.RawLead) (schemas.Lead, error) {
 	return l, nil
 }
 
-// MockCRMLeadUpdatedAt returns raw's updatedAt, or zero if missing/malformed.
-func MockCRMLeadUpdatedAt(raw mockcrm.RawLead) time.Time { return lenientTime(raw.UpdatedAt) }
+// LeadUpdatedAt returns raw's updatedAt, or zero if missing/malformed.
+func LeadUpdatedAt(raw connector.RawLead) time.Time { return lenientTime(raw.UpdatedAt) }

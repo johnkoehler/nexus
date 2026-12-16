@@ -6,7 +6,8 @@ import (
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
-	"nexus/internal/mapping"
+	mockcrmmap "nexus/internal/mapping/mockcrm"
+	salesforcemap "nexus/internal/mapping/salesforce"
 	"nexus/internal/runs"
 	"nexus/internal/schemas"
 )
@@ -66,13 +67,13 @@ func (w *SyncDealsWorkflow) pipeline() *pipeline[mockcrm.RawDeal] {
 		poll:         w.Source.PollDeals,
 		isRetryable:  mockcrm.IsRetryable,
 		rawID:        func(r mockcrm.RawDeal) string { return r.ID },
-		rawUpdatedAt: mapping.MockCRMDealUpdatedAt,
+		rawUpdatedAt: mockcrmmap.DealUpdatedAt,
 		mapRaw: func(raw mockcrm.RawDeal) (mapped, error) {
-			d, err := mapping.FromMockCRMDeal(raw)
+			d, err := mockcrmmap.ToDeal(raw)
 			if err != nil {
 				return mapped{}, err
 			}
-			target := mapping.ToSalesforceOpportunity(d)
+			target := salesforcemap.FromDeal(d)
 			return mapped{
 				canonical:   d,
 				fingerprint: d.Fingerprint(),

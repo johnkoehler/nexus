@@ -6,7 +6,8 @@ import (
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
-	"nexus/internal/mapping"
+	mockcrmmap "nexus/internal/mapping/mockcrm"
+	salesforcemap "nexus/internal/mapping/salesforce"
 	"nexus/internal/runs"
 	"nexus/internal/schemas"
 )
@@ -59,13 +60,13 @@ func (w *SyncLeadsWorkflow) pipeline() *pipeline[mockcrm.RawLead] {
 		poll:         w.Source.PollLeads,
 		isRetryable:  mockcrm.IsRetryable,
 		rawID:        func(r mockcrm.RawLead) string { return r.ID },
-		rawUpdatedAt: mapping.MockCRMLeadUpdatedAt,
+		rawUpdatedAt: mockcrmmap.LeadUpdatedAt,
 		mapRaw: func(raw mockcrm.RawLead) (mapped, error) {
-			l, err := mapping.FromMockCRMLead(raw)
+			l, err := mockcrmmap.ToLead(raw)
 			if err != nil {
 				return mapped{}, err
 			}
-			target := mapping.ToSalesforceLead(l)
+			target := salesforcemap.FromLead(l)
 			return mapped{
 				canonical:   l,
 				fingerprint: l.Fingerprint(),
