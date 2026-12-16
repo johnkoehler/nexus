@@ -56,7 +56,7 @@ func newTestServer(t *testing.T) (*httptest.Server, runs.Store) {
 		Sink: &fakeSink{},
 	}
 
-	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), []workflows.Workflow{wf}, cursors, runsStore, noopResetter{},
+	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), []workflows.Workflow{wf}, cursors, platform.NewMemoryAutoPollStore(false), runsStore, noopResetter{},
 		fakeHealth{}, "http://mockcrm.example.com", "offline fixture")
 	return httptest.NewServer(srv.Handler()), runsStore
 }
@@ -159,3 +159,91 @@ func TestServer_MappingPreview_InvalidJSON(t *testing.T) {
 type noopResetter struct{}
 
 func (noopResetter) Reset(context.Context) error { return nil }
+
+func TestServer_WorkflowPages(t *testing.T) {
+	ts, _ := newTestServer(t)
+	defer ts.Close()
+
+	tests := []struct {
+		path       string
+		wantStatus int
+		wantBody   string
+	}{
+		{"/workflows", http.StatusOK, "sync-contacts"},
+		{"/workflows/sync-contacts", http.StatusOK, "crm.contact.v1"},
+		{"/workflows/sync-contacts", http.StatusOK, "idempotency check"},
+		{"/workflows/nope", http.StatusNotFound, "Workflow not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path+"/"+tt.wantBody, func(t *testing.T) {
+			resp, err := http.Get(ts.URL + tt.path)
+			if err != nil {
+				t.Fatalf("GET %s: %v", tt.path, err)
+			}
+			defer resp.Body.Close()
+			body, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tt.wantStatus)
+			}
+			if !strings.Contains(string(body), tt.wantBody) {
+				t.Errorf("body missing %q: %s", tt.wantBody, body)
+			}
+		})
+	}
+}
+
+func TestServer_ToggleAutoPoll(t *testing.T) {
+	ts, _ := newTestServer(t)
+	defer ts.Close()
+
+	client := ts.Client()
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }
+
+	resp, err := client.PostForm(ts.URL+"/workflows/sync-contacts/auto-poll",
+		url.Values{"enabled": {"true"}, "next": {"/workflows/sync-contacts"}})
+	if err != nil {
+		t.Fatalf("POST auto-poll: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/workflows/sync-contacts" {
+		t.Fatalf("status=%d location=%q, want 303 to /workflows/sync-contacts", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	page, err := http.Get(ts.URL + "/workflows/sync-contacts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer page.Body.Close()
+	body, _ := io.ReadAll(page.Body)
+	if !strings.Contains(string(body), "<strong>On</strong>") {
+		t.Errorf("detail page should show auto-poll On: %s", body)
+	}
+
+	// An off-site "next" must not become an open redirect.
+	resp, err = client.PostForm(ts.URL+"/workflows/sync-contacts/auto-poll",
+		url.Values{"enabled": {"false"}, "next": {"//evil.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if loc := resp.Header.Get("Location"); loc != "/" {
+		t.Errorf("Location = %q, want /", loc)
+	}
+}
+
+func TestServer_HeaderOnEveryPage(t *testing.T) {
+	ts, _ := newTestServer(t)
+	defer ts.Close()
+
+	for _, path := range []string{"/", "/workflows", "/workflows/sync-contacts", "/runs", "/mapping"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if !strings.Contains(string(body), `class="brand-name">Nexus`) {
+			t.Errorf("GET %s: missing Nexus header", path)
+		}
+	}
+}

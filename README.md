@@ -14,7 +14,7 @@ PORT=8080 API_TOKEN=dev-token go run ./cmd/server
 
 # Terminal 2: Nexus
 cp .env.example .env     # then edit; MOCKCRM_API_TOKEN must match
-go run ./cmd/nexus       # poll loop + UI at http://localhost:8081
+go run ./cmd/nexus       # UI at http://localhost:8081 (auto-poll is off per workflow until toggled on)
 ```
 
 `.env` is loaded on startup and gitignored; a shell-exported value wins.

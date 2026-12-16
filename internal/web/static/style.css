@@ -13,21 +13,62 @@ body {
   background: var(--bg);
 }
 
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0.6rem 1.5rem;
+  background: var(--accent);
+  color: #fff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #fff;
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 1.75rem;
+  height: 1.75rem;
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+
+.brand-name {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.brand-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 4px;
+}
+
 nav {
   display: flex;
   gap: 1.25rem;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid var(--border);
   font-weight: 600;
 }
 
 nav a {
-  color: var(--fg);
+  color: rgba(255, 255, 255, 0.85);
   text-decoration: none;
 }
 
 nav a:hover {
-  color: var(--accent);
+  color: #fff;
+  text-decoration: underline;
 }
 
 main {

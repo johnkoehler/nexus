@@ -21,8 +21,9 @@ type Config struct {
 	SalesforceAccessToken string
 
 	PollInterval time.Duration
-	// AutoPoll runs the background poll loop. Disable with NEXUS_AUTO_POLL=false
-	// to trigger syncs only via the UI (Poll Now).
+	// AutoPoll is the default for workflows with no auto-poll choice saved
+	// from the UI. Off by default: syncs happen via Poll Now until a
+	// workflow is switched on (or NEXUS_AUTO_POLL=true).
 	AutoPoll bool
 
 	// WebAddr is where the UI and the /webhooks/mockcrm receiver listen.
@@ -47,7 +48,6 @@ func LoadConfig() (Config, error) {
 		SalesforceBaseURL:     os.Getenv("NEXUS_SALESFORCE_BASE_URL"),
 		SalesforceAccessToken: os.Getenv("NEXUS_SALESFORCE_ACCESS_TOKEN"),
 		PollInterval:          defaultPollInterval,
-		AutoPoll:              true,
 		WebAddr:               envOr("NEXUS_WEB_ADDR", defaultWebAddr),
 		DBPath:                envOr("NEXUS_DB_PATH", defaultDBPath),
 	}

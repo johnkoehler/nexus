@@ -31,18 +31,29 @@ func RunOnInterval(ctx context.Context, interval time.Duration, logger *slog.Log
 	}
 }
 
-// Sequence runs each workflow in order, once per cycle. Order matters when
-// workflows depend on one another (contacts before deals); a failing
-// workflow is logged and does not stop the ones after it.
-type Sequence struct {
+// AutoPoller runs each workflow in order, once per cycle, skipping those
+// whose auto-poll switch is off. Order matters when workflows depend on one
+// another (contacts before deals); a failing workflow is logged and does not
+// stop the ones after it. The switch is re-read every cycle, so UI toggles
+// take effect without a restart.
+type AutoPoller struct {
 	Workflows []Workflow
+	Enabled   func(ctx context.Context, workflowID string) (bool, error)
 	Logger    *slog.Logger
 }
 
-func (s Sequence) Run(ctx context.Context) error {
-	for _, w := range s.Workflows {
+func (a AutoPoller) Run(ctx context.Context) error {
+	for _, w := range a.Workflows {
+		on, err := a.Enabled(ctx, w.ID())
+		if err != nil {
+			a.Logger.ErrorContext(ctx, "read auto-poll setting failed", "workflow", w.ID(), "error", err)
+			continue
+		}
+		if !on {
+			continue
+		}
 		if err := w.Run(ctx); err != nil {
-			s.Logger.ErrorContext(ctx, "workflow run failed", "workflow", w.ID(), "error", err)
+			a.Logger.ErrorContext(ctx, "workflow run failed", "workflow", w.ID(), "error", err)
 		}
 	}
 	return nil

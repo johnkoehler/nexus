@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexus — Workflows</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  {{template "header"}}
+  <main>
+    <h1>Workflows</h1>
+    <table>
+      <tr><th>Workflow</th><th>Description</th><th>Flow</th><th>Schema</th><th>Depends on</th></tr>
+      {{range .Workflows}}
+      <tr>
+        <td><a href="/workflows/{{.ID}}">{{.ID}}</a></td>
+        <td>{{.Description}}</td>
+        <td>{{.Source}} &rarr; {{.Target}}</td>
+        <td><code>{{.Schema}}</code></td>
+        <td>{{range .DependsOn}}<a href="/workflows/{{.}}">{{.}}</a> {{else}}&mdash;{{end}}</td>
+      </tr>
+      {{end}}
+    </table>
+  </main>
+</body>
+</html>

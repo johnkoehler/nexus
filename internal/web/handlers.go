@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"nexus/internal/runs"
@@ -32,7 +33,11 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.logger.Error("load cursor failed", "workflow", wf.ID(), "error", err)
 		}
-		view.Workflows = append(view.Workflows, workflowView{ID: wf.ID(), Schema: wf.Schema(), Cursor: cursor})
+		on, err := s.autoPoll.Enabled(ctx, wf.ID())
+		if err != nil {
+			s.logger.Error("load auto-poll failed", "workflow", wf.ID(), "error", err)
+		}
+		view.Workflows = append(view.Workflows, workflowView{ID: wf.ID(), Schema: wf.Schema(), Cursor: cursor, AutoPoll: on})
 	}
 
 	for _, rec := range all {
@@ -65,6 +70,25 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// handleSetAutoPoll switches a workflow's background polling on or off.
+// The optional "next" form field is a local path to return to.
+func (s *Server) handleSetAutoPoll(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.workflow(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	enabled := r.FormValue("enabled") == "true"
+	if err := s.autoPoll.Set(r.Context(), wf.ID(), enabled); err != nil {
+		s.logger.Error("set auto-poll failed", "workflow", wf.ID(), "error", err)
+	}
+	next := r.FormValue("next")
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+		next = "/"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 func (s *Server) handleResetCursor(w http.ResponseWriter, r *http.Request) {
@@ -176,4 +200,59 @@ func (s *Server) mappingView(selected, sourceJSON string) mappingView {
 		v.Workflows = append(v.Workflows, workflowView{ID: wf.ID(), Schema: wf.Schema()})
 	}
 	return v
+}
+
+func (s *Server) handleWorkflowsList(w http.ResponseWriter, r *http.Request) {
+	var view workflowsListView
+	for _, wf := range s.workflows {
+		def := wf.Describe()
+		view.Workflows = append(view.Workflows, workflowListItem{
+			ID:          wf.ID(),
+			Schema:      wf.Schema(),
+			Description: def.Description,
+			Source:      def.Source.System,
+			Target:      def.Target.System,
+			DependsOn:   def.DependsOn,
+		})
+	}
+	s.render(w, "workflows.html", view)
+}
+
+func (s *Server) handleWorkflowDetail(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	wf, ok := s.workflow(r.PathValue("id"))
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		s.render(w, "workflow_detail.html", workflowDetailView{NotFound: true})
+		return
+	}
+
+	view := workflowDetailView{
+		ID:        wf.ID(),
+		Schema:    wf.Schema(),
+		CursorKey: wf.CursorKey(),
+		Def:       wf.Describe(),
+	}
+	cursor, err := s.cursors.Get(ctx, wf.CursorKey())
+	if err != nil {
+		s.logger.Error("load cursor failed", "workflow", wf.ID(), "error", err)
+	}
+	view.Cursor = cursor
+	if view.AutoPoll, err = s.autoPoll.Enabled(ctx, wf.ID()); err != nil {
+		s.logger.Error("load auto-poll failed", "workflow", wf.ID(), "error", err)
+	}
+
+	all, err := s.runsStore.List(ctx)
+	if err != nil {
+		s.logger.Error("list runs failed", "error", err)
+	}
+	for _, rec := range all {
+		if rec.WorkflowID == wf.ID() {
+			view.Runs = append(view.Runs, rec)
+			if len(view.Runs) == 10 {
+				break
+			}
+		}
+	}
+	s.render(w, "workflow_detail.html", view)
 }

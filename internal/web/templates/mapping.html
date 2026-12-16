@@ -3,14 +3,11 @@
 <head>
   <meta charset="utf-8">
   <title>Nexus — Mapping Lab</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <nav>
-    <a href="/">Dashboard</a>
-    <a href="/runs">Runs</a>
-    <a href="/mapping">Mapping Lab</a>
-  </nav>
+  {{template "header"}}
   <main>
     <h1>Mapping Lab</h1>
     <p>Pick a workflow, then paste or edit a raw Mock CRM record and run it through that workflow's mapper. Nothing here calls a live API.</p>

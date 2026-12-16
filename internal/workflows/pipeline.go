@@ -19,6 +19,8 @@ type Workflow interface {
 	// Schema is the canonical schema this workflow maps through.
 	Schema() string
 	CursorKey() string
+	// Describe returns a static description of the workflow for the UI.
+	Describe() Definition
 	Run(ctx context.Context) error
 	// ReplayJSON re-runs one raw source record (JSON as stored in a run's
 	// source payload) through mapping and the sink, bypassing the ledger.

@@ -41,6 +41,7 @@ type Server struct {
 	logger    *slog.Logger
 	workflows []workflows.Workflow
 	cursors   platform.CursorStore
+	autoPoll  platform.AutoPollStore
 	runsStore runs.Store
 	resetter  DataResetter
 	templates *template.Template
@@ -50,12 +51,13 @@ type Server struct {
 	salesforceTgt string // base URL, or a note that the offline fixture is in use
 }
 
-func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, runsStore runs.Store, resetter DataResetter, mockcrm HealthChecker, mockcrmURL, salesforceTarget string) *Server {
+func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, autoPoll platform.AutoPollStore, runsStore runs.Store, resetter DataResetter, mockcrm HealthChecker, mockcrmURL, salesforceTarget string) *Server {
 	s := &Server{
 		mux:           http.NewServeMux(),
 		logger:        logger,
 		workflows:     wfs,
 		cursors:       cursors,
+		autoPoll:      autoPoll,
 		runsStore:     runsStore,
 		resetter:      resetter,
 		templates:     template.Must(template.New("").Funcs(templateFuncs).ParseFS(templatesFS, "templates/*.html")),
@@ -83,7 +85,10 @@ func (s *Server) workflow(id string) (workflows.Workflow, bool) {
 
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /", s.handleDashboard)
+	s.mux.HandleFunc("GET /workflows", s.handleWorkflowsList)
+	s.mux.HandleFunc("GET /workflows/{id}", s.handleWorkflowDetail)
 	s.mux.HandleFunc("POST /workflows/{id}/poll", s.handlePoll)
+	s.mux.HandleFunc("POST /workflows/{id}/auto-poll", s.handleSetAutoPoll)
 	s.mux.HandleFunc("POST /workflows/{id}/reset-cursor", s.handleResetCursor)
 
 	s.mux.HandleFunc("POST /admin/reset-db", s.handleResetDB)

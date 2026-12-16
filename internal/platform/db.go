@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS idempotency_ledger (
 	PRIMARY KEY (workflow_id, source_system, source_id, payload_hash)
 );
 
+CREATE TABLE IF NOT EXISTS workflow_settings (
+	workflow_id TEXT PRIMARY KEY,
+	auto_poll   INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS runs (
 	id                INTEGER PRIMARY KEY AUTOINCREMENT,
 	workflow_id       TEXT NOT NULL,

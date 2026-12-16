@@ -85,7 +85,9 @@ func main() {
 	// order is a courtesy rather than a correctness requirement.
 	all := []workflows.Workflow{contacts, leads, deals}
 
-	webServer := web.NewServer(logger, all, cursors, runsStore, platform.NewDBResetter(db), crmClient, cfg.MockCRMBaseURL, sfTarget)
+	autoPoll := platform.NewSQLiteAutoPollStore(db, cfg.AutoPoll)
+
+	webServer := web.NewServer(logger, all, cursors, autoPoll, runsStore, platform.NewDBResetter(db), crmClient, cfg.MockCRMBaseURL, sfTarget)
 	httpServer := &http.Server{Addr: cfg.WebAddr, Handler: webServer.Handler()}
 
 	var wg sync.WaitGroup
@@ -99,16 +101,12 @@ func main() {
 		}
 	}()
 
-	if cfg.AutoPoll {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			logger.Info("starting poll loop", "poll_interval", cfg.PollInterval, "mockcrm", cfg.MockCRMBaseURL)
-			workflows.RunOnInterval(ctx, cfg.PollInterval, logger, "sync", workflows.Sequence{Workflows: all, Logger: logger})
-		}()
-	} else {
-		logger.Info("auto poll disabled; trigger syncs manually via the UI (NEXUS_AUTO_POLL=true to re-enable)")
-	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		logger.Info("starting poll scheduler (per-workflow auto-poll toggles in the UI)", "poll_interval", cfg.PollInterval, "default_on", cfg.AutoPoll)
+		workflows.RunOnInterval(ctx, cfg.PollInterval, logger, "sync", workflows.AutoPoller{Workflows: all, Enabled: autoPoll.Enabled, Logger: logger})
+	}()
 
 	<-ctx.Done()
 	logger.Info("shutting down")

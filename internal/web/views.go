@@ -34,9 +34,34 @@ func formatTime(t time.Time) string {
 }
 
 type workflowView struct {
-	ID     string
-	Schema string
-	Cursor time.Time
+	ID       string
+	Schema   string
+	Cursor   time.Time
+	AutoPoll bool
+}
+
+type workflowDetailView struct {
+	ID        string
+	Schema    string
+	CursorKey string
+	Cursor    time.Time
+	AutoPoll  bool
+	Def       workflows.Definition
+	Runs      []runs.Record
+	NotFound  bool
+}
+
+type workflowsListView struct {
+	Workflows []workflowListItem
+}
+
+type workflowListItem struct {
+	ID          string
+	Schema      string
+	Description string
+	Source      string
+	Target      string
+	DependsOn   []string
 }
 
 type dashboardView struct {

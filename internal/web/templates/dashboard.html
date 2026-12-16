@@ -3,14 +3,11 @@
 <head>
   <meta charset="utf-8">
   <title>Nexus — Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <nav>
-    <a href="/">Dashboard</a>
-    <a href="/runs">Runs</a>
-    <a href="/mapping">Mapping Lab</a>
-  </nav>
+  {{template "header"}}
   <main>
     <h1>Dashboard</h1>
 
@@ -35,12 +32,18 @@
 
     <h2>Workflows</h2>
     <table>
-      <tr><th>Workflow</th><th>Schema</th><th>Cursor (updated_since)</th><th></th></tr>
+      <tr><th>Workflow</th><th>Schema</th><th>Cursor (updated_since)</th><th>Auto-poll</th><th></th></tr>
       {{range .Workflows}}
       <tr>
-        <td>{{.ID}}</td>
+        <td><a href="/workflows/{{.ID}}">{{.ID}}</a></td>
         <td><code>{{.Schema}}</code></td>
         <td>{{formatTime .Cursor}}</td>
+        <td>
+          <form class="inline" method="post" action="/workflows/{{.ID}}/auto-poll">
+            <input type="hidden" name="enabled" value="{{if .AutoPoll}}false{{else}}true{{end}}">
+            <button type="submit" title="Click to turn {{if .AutoPoll}}off{{else}}on{{end}}">{{if .AutoPoll}}On{{else}}Off{{end}}</button>
+          </form>
+        </td>
         <td>
           <form class="inline" method="post" action="/workflows/{{.ID}}/poll"><button type="submit">Poll Now</button></form>
           <form class="inline" method="post" action="/workflows/{{.ID}}/reset-cursor"><button type="submit">Reset Cursor</button></form>

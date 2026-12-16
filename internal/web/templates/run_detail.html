@@ -3,14 +3,11 @@
 <head>
   <meta charset="utf-8">
   <title>Nexus — Run {{.Record.ID}}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <nav>
-    <a href="/">Dashboard</a>
-    <a href="/runs">Runs</a>
-    <a href="/mapping">Mapping Lab</a>
-  </nav>
+  {{template "header"}}
   <main>
     {{if .NotFound}}
       <h1>Run not found</h1>
