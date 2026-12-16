@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"nexus/internal/connectors/salesforce"
+	schema "nexus/internal/schemas/crm"
 )
 
 func TestFromSalesforce(t *testing.T) {
@@ -42,5 +43,21 @@ func TestFromSalesforce(t *testing.T) {
 				t.Errorf("unexpected identity: %+v", got)
 			}
 		})
+	}
+}
+
+func TestToSAPling(t *testing.T) {
+	c := schema.Contact{SourceSystem: "mockcrm", ExternalID: "c1", FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Company: "Analytical Engines", Phone: "555"}
+	got := ToSAPling(c)
+	if got.Name != "Analytical Engines" || got.Email != "ada@example.com" || got.ExternalRef != "mockcrm:c1" {
+		t.Fatalf("got %+v", got)
+	}
+	c.Company = ""
+	if got := ToSAPling(c); got.Name != "Ada Lovelace" {
+		t.Fatalf("no company: name = %q", got.Name)
+	}
+	c.FirstName = ""
+	if got := ToSAPling(c); got.Name != "Lovelace" {
+		t.Fatalf("single name: name = %q", got.Name)
 	}
 }

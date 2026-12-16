@@ -6,11 +6,13 @@ package workflows
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
+	"nexus/internal/connectors/sapling"
 	crmmapping "nexus/internal/mapping/crm"
 	"nexus/internal/platform"
 	"nexus/internal/runs"
@@ -18,49 +20,99 @@ import (
 )
 
 const (
-	// ContactsWorkflowID identifies this workflow in run records, in
-	// idempotency keys, and in the web UI's routes (/workflows/{id}/...).
-	ContactsWorkflowID = "sync-contacts"
-	ContactsCursorKey  = "mockcrm:contacts"
+	// Workflow IDs are "<target system>/<flow>". They identify a workflow in
+	// run records, idempotency keys, auto-poll settings and the web UI's
+	// routes (/workflows/{id}/...). Each workflow owns its own cursor, so
+	// the three contact workflows progress independently over the same source.
+	SalesforceContactsWorkflowID = "salesforce/sync_contacts"
+	SalesforceContactsCursorKey  = "mockcrm:contacts:salesforce"
+
+	ERPContactsWorkflowID = "sapling/sync_contacts"
+	ERPContactsCursorKey  = "mockcrm:contacts:sapling"
+
+	// FanoutContactsWorkflowID polls Mock CRM once and writes each contact
+	// to every target.
+	FanoutContactsWorkflowID = "fanout/sync_contacts"
+	FanoutContactsCursorKey  = "mockcrm:contacts:fanout"
 )
 
-// ContactSource is the slice of the Mock CRM connector this workflow needs.
+// ContactSource is the slice of the Mock CRM connector these workflows need.
 type ContactSource interface {
 	PollContacts(ctx context.Context, since time.Time) ([]mockcrm.RawContact, error)
 	GetContact(ctx context.Context, id string) (mockcrm.RawContact, error)
 }
 
-// ContactSink is the slice of the Salesforce connector this workflow needs.
+// ContactSink is the slice of the Salesforce connector these workflows need.
 type ContactSink interface {
 	UpsertContact(ctx context.Context, contact salesforce.RawContact) error
 }
 
-// SyncContactsWorkflow syncs Contacts one-directionally from Mock CRM into
-// Salesforce: poll for contacts changed since the last cursor, map to
+// CustomerSink is the slice of the SAPling connector these workflows need.
+type CustomerSink interface {
+	UpsertCustomer(ctx context.Context, customer sapling.RawCustomer) error
+}
+
+// contactTarget turns a canonical contact into what a workflow will write
+// (shown in the UI) and the call that writes it.
+type contactTarget func(c crm.Contact) (target any, push func(ctx context.Context) error)
+
+// contactsPipeline is the Mock CRM contact poll -> crm.contact.v1 -> target
+// pipeline shared by every contact workflow; they differ only in identity,
+// cursor and target.
+func contactsPipeline(d Deps, id, cursorKey string, src ContactSource, to contactTarget) *pipeline[mockcrm.RawContact] {
+	return &pipeline[mockcrm.RawContact]{
+		Deps:         d,
+		id:           id,
+		schema:       crm.ContactSchemaV1,
+		cursorKey:    cursorKey,
+		sourceSystem: mockcrm.SourceSystem,
+		poll:         src.PollContacts,
+		isRetryable:  mockcrm.IsRetryable,
+		rawID:        func(r mockcrm.RawContact) string { return r.ID },
+		rawUpdatedAt: crmmapping.MockCRMUpdatedAt,
+		mapRaw: func(raw mockcrm.RawContact) (mapped, error) {
+			c, err := crmmapping.FromMockCRMContact(raw)
+			if err != nil {
+				return mapped{}, err
+			}
+			target, push := to(c)
+			return mapped{
+				canonical:   c,
+				fingerprint: c.Fingerprint(),
+				target:      target,
+				updatedAt:   c.SourceUpdatedAt,
+				push:        push,
+			}, nil
+		},
+	}
+}
+
+// SalesforceContactsWorkflow syncs Contacts one-directionally from Mock CRM
+// into Salesforce: poll for contacts changed since the last cursor, map to
 // crm.contact.v1, skip anything whose content was already synced, push, then
 // record it as seen and advance the cursor.
-type SyncContactsWorkflow struct {
+type SalesforceContactsWorkflow struct {
 	Deps
 	Source ContactSource
 	Sink   ContactSink
 }
 
-func (w *SyncContactsWorkflow) ID() string        { return ContactsWorkflowID }
-func (w *SyncContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
-func (w *SyncContactsWorkflow) CursorKey() string { return ContactsCursorKey }
+func (w *SalesforceContactsWorkflow) ID() string        { return SalesforceContactsWorkflowID }
+func (w *SalesforceContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
+func (w *SalesforceContactsWorkflow) CursorKey() string { return SalesforceContactsCursorKey }
 
-func (w *SyncContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
+func (w *SalesforceContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
 
-func (w *SyncContactsWorkflow) ReplayJSON(ctx context.Context, payload string) (runs.Record, error) {
+func (w *SalesforceContactsWorkflow) ReplayJSON(ctx context.Context, payload string) (runs.Record, error) {
 	return w.pipeline().replayJSON(ctx, payload)
 }
 
-func (w *SyncContactsWorkflow) PreviewJSON(payload string) (Preview, error) {
+func (w *SalesforceContactsWorkflow) PreviewJSON(payload string) (Preview, error) {
 	return w.pipeline().previewJSON(payload)
 }
 
 // Replay re-runs a single raw contact, bypassing the ledger and cursor.
-func (w *SyncContactsWorkflow) Replay(ctx context.Context, raw mockcrm.RawContact) runs.Record {
+func (w *SalesforceContactsWorkflow) Replay(ctx context.Context, raw mockcrm.RawContact) runs.Record {
 	rec, _, _ := w.pipeline().process(ctx, raw, false)
 	return rec
 }
@@ -69,7 +121,7 @@ func (w *SyncContactsWorkflow) Replay(ctx context.Context, raw mockcrm.RawContac
 // synced, fetching and pushing it now if the ledger hasn't seen its current
 // content. Deal workflows call it so a deal never reaches Salesforce ahead
 // of the contact it belongs to, regardless of poll order.
-func (w *SyncContactsWorkflow) EnsureContact(ctx context.Context, id string) error {
+func (w *SalesforceContactsWorkflow) EnsureContact(ctx context.Context, id string) error {
 	var raw mockcrm.RawContact
 	err := platform.Retry(ctx, w.Retry, mockcrm.IsRetryable, func(ctx context.Context) error {
 		var getErr error
@@ -90,30 +142,93 @@ func (w *SyncContactsWorkflow) EnsureContact(ctx context.Context, id string) err
 	return nil
 }
 
-func (w *SyncContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
-	return &pipeline[mockcrm.RawContact]{
-		Deps:         w.Deps,
-		id:           ContactsWorkflowID,
-		schema:       crm.ContactSchemaV1,
-		cursorKey:    ContactsCursorKey,
-		sourceSystem: mockcrm.SourceSystem,
-		poll:         w.Source.PollContacts,
-		isRetryable:  mockcrm.IsRetryable,
-		rawID:        func(r mockcrm.RawContact) string { return r.ID },
-		rawUpdatedAt: crmmapping.MockCRMUpdatedAt,
-		mapRaw: func(raw mockcrm.RawContact) (mapped, error) {
-			c, err := crmmapping.FromMockCRMContact(raw)
-			if err != nil {
-				return mapped{}, err
+func (w *SalesforceContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
+	return contactsPipeline(w.Deps, SalesforceContactsWorkflowID, SalesforceContactsCursorKey, w.Source, w.target)
+}
+
+func (w *SalesforceContactsWorkflow) target(c crm.Contact) (any, func(context.Context) error) {
+	t := crmmapping.ToSalesforce(c)
+	return t, func(ctx context.Context) error { return w.Sink.UpsertContact(ctx, t) }
+}
+
+// ERPContactsWorkflow syncs Contacts one-directionally from Mock CRM into the
+// SAPling as Customers.
+type ERPContactsWorkflow struct {
+	Deps
+	Source ContactSource
+	Sink   CustomerSink
+}
+
+func (w *ERPContactsWorkflow) ID() string        { return ERPContactsWorkflowID }
+func (w *ERPContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
+func (w *ERPContactsWorkflow) CursorKey() string { return ERPContactsCursorKey }
+
+func (w *ERPContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
+
+func (w *ERPContactsWorkflow) ReplayJSON(ctx context.Context, payload string) (runs.Record, error) {
+	return w.pipeline().replayJSON(ctx, payload)
+}
+
+func (w *ERPContactsWorkflow) PreviewJSON(payload string) (Preview, error) {
+	return w.pipeline().previewJSON(payload)
+}
+
+func (w *ERPContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
+	return contactsPipeline(w.Deps, ERPContactsWorkflowID, ERPContactsCursorKey, w.Source, w.target)
+}
+
+func (w *ERPContactsWorkflow) target(c crm.Contact) (any, func(context.Context) error) {
+	t := crmmapping.ToSAPling(c)
+	return t, func(ctx context.Context) error { return w.Sink.UpsertCustomer(ctx, t) }
+}
+
+// FanoutContactsWorkflow polls Mock CRM contacts once, maps each to
+// crm.contact.v1 once, and writes it to both Salesforce and the SAPling.
+// One cursor and one run record per contact.
+//
+// Both targets are always attempted; if either fails the record is a
+// TARGET_ERROR, the cursor freezes, and the next cycle retries both. That is
+// safe because each target's write is an idempotent upsert, at the cost of
+// re-sending to the target that had already succeeded.
+type FanoutContactsWorkflow struct {
+	Deps
+	Source     ContactSource
+	Salesforce ContactSink
+	ERP        CustomerSink
+}
+
+func (w *FanoutContactsWorkflow) ID() string        { return FanoutContactsWorkflowID }
+func (w *FanoutContactsWorkflow) Schema() string    { return crm.ContactSchemaV1 }
+func (w *FanoutContactsWorkflow) CursorKey() string { return FanoutContactsCursorKey }
+
+func (w *FanoutContactsWorkflow) Run(ctx context.Context) error { return w.pipeline().run(ctx) }
+
+func (w *FanoutContactsWorkflow) ReplayJSON(ctx context.Context, payload string) (runs.Record, error) {
+	return w.pipeline().replayJSON(ctx, payload)
+}
+
+func (w *FanoutContactsWorkflow) PreviewJSON(payload string) (Preview, error) {
+	return w.pipeline().previewJSON(payload)
+}
+
+// fanoutTarget is what the fanout workflow writes, one entry per target.
+type fanoutTarget struct {
+	Salesforce salesforce.RawContact `json:"salesforce"`
+	SAPling    sapling.RawCustomer   `json:"sapling"`
+}
+
+func (w *FanoutContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
+	return contactsPipeline(w.Deps, FanoutContactsWorkflowID, FanoutContactsCursorKey, w.Source, func(c crm.Contact) (any, func(context.Context) error) {
+		t := fanoutTarget{Salesforce: crmmapping.ToSalesforce(c), SAPling: crmmapping.ToSAPling(c)}
+		return t, func(ctx context.Context) error {
+			var errs []error
+			if err := w.Salesforce.UpsertContact(ctx, t.Salesforce); err != nil {
+				errs = append(errs, fmt.Errorf("salesforce: %w", err))
 			}
-			target := crmmapping.ToSalesforce(c)
-			return mapped{
-				canonical:   c,
-				fingerprint: c.Fingerprint(),
-				target:      target,
-				updatedAt:   c.SourceUpdatedAt,
-				push:        func(ctx context.Context) error { return w.Sink.UpsertContact(ctx, target) },
-			}, nil
-		},
-	}
+			if err := w.ERP.UpsertCustomer(ctx, t.SAPling); err != nil {
+				errs = append(errs, fmt.Errorf("sapling: %w", err))
+			}
+			return errors.Join(errs...)
+		}
+	})
 }

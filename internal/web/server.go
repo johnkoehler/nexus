@@ -49,9 +49,10 @@ type Server struct {
 	mockcrm       HealthChecker
 	mockcrmURL    string
 	salesforceTgt string // base URL, or a note that the offline fixture is in use
+	erpTgt        string // base URL, or a note that the offline fixture is in use
 }
 
-func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, autoPoll platform.AutoPollStore, runsStore runs.Store, resetter DataResetter, mockcrm HealthChecker, mockcrmURL, salesforceTarget string) *Server {
+func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.CursorStore, autoPoll platform.AutoPollStore, runsStore runs.Store, resetter DataResetter, mockcrm HealthChecker, mockcrmURL, salesforceTarget, erpTarget string) *Server {
 	s := &Server{
 		mux:           http.NewServeMux(),
 		logger:        logger,
@@ -64,6 +65,7 @@ func NewServer(logger *slog.Logger, wfs []workflows.Workflow, cursors platform.C
 		mockcrm:       mockcrm,
 		mockcrmURL:    mockcrmURL,
 		salesforceTgt: salesforceTarget,
+		erpTgt:        erpTarget,
 	}
 	s.routes()
 	return s

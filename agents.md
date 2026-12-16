@@ -12,7 +12,8 @@ The goal is **learning by doing**, not building a full production platform—kee
 
 ### Target Systems
 1. **Mock CRM (Primary Local System):** The single-binary Go + SQLite CRM (`http://localhost:8080`). Provides deterministic seed data, `updated_since` polling, `WEBHOOK_URL` change events, domain actions (`/convert`, `/notes`, `/emails/simulate`), and a `/admin` DB browser to verify side effects.
-2. **Salesforce (Sandbox / Fixture Target):** Enterprise CRM counterpart used to practice mapping rich vendor schemas (`Contact`, `Lead`, `Opportunity`, `Task`) into canonical models and back.
+2. **SAPling (`http://localhost:8100`):** Sibling document-and-ledger mock (`../SAPling`), API-key auth (`X-API-Key`). Contacts land as Customers; it owns credit limit, terms and blocked, so Nexus never sends them. No native upsert: Nexus relies on `externalRef` (create is idempotent on it) and PATCHes with `If-Match`.
+3. **Salesforce (Sandbox / Fixture Target):** Enterprise CRM counterpart used to practice mapping rich vendor schemas (`Contact`, `Lead`, `Opportunity`, `Task`) into canonical models and back.
 
 ---
 
@@ -48,6 +49,12 @@ When building `internal/connectors/mockcrm`, align directly with the Mock CRM's 
 
 ---
 
+## Workflow Naming
+
+Workflow IDs are `<target system>/<flow>`: `salesforce/sync_contacts`, `sapling/sync_contacts`, `fanout/sync_contacts` (one poll, writes to every target), `salesforce/sync_leads`, `salesforce/sync_deals`. Each has its own cursor key (`mockcrm:contacts:<target>`), so workflows over the same source advance independently. IDs contain a slash, so web routes use the path-escaped form (`/workflows/salesforce%2Fsync_contacts`).
+
+---
+
 ## Folder Structure
 
 ```text
@@ -59,6 +66,7 @@ nexus/
 │       └── main.go               # Wires config, SQLite stores, connectors, mappers, web UI & pollers
 ├── internal/
 │   ├── connectors/               # External system integrations (HTTP clients, auth, raw DTOs)
+│   │   ├── sapling/           # SAPling client (customers upsert on externalRef) + offline fixture
 │   │   ├── mockcrm/              # Mock CRM client (updated_since poller, CRUD, health, raw DTOs)
 │   │   └── salesforce/           # Salesforce client / fixture adapter & raw payload types
 │   ├── schemas/                  # Domain-scoped canonical contracts & validation
@@ -111,6 +119,7 @@ Loaded once in `cmd/nexus/main.go` and passed down explicitly—no global config
 * `NEXUS_DB_PATH` (default `nexus.db`)
 * `MOCKCRM_BASE_URL` (default `http://localhost:8080`)
 * `MOCKCRM_API_TOKEN` (bearer token printed by Mock CRM at startup)
+* `SAPLING_BASE_URL` / `SAPLING_API_KEY` (optional, set together; offline fixture otherwise)
 * `POLL_INTERVAL` (e.g., `15s`)
 * Salesforce sandbox env vars (optional; `testdata/` fixtures work offline)
 

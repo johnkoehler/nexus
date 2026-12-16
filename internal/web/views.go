@@ -2,6 +2,7 @@ package web
 
 import (
 	"html/template"
+	"net/url"
 	"time"
 
 	"nexus/internal/runs"
@@ -9,6 +10,9 @@ import (
 )
 
 var templateFuncs = template.FuncMap{
+	// pathEscape makes a workflow ID ("salesforce/sync_contacts") one URL path
+	// segment, so it routes to /workflows/{id}.
+	"pathEscape": url.PathEscape,
 	"formatTime": formatTime,
 	"statusClass": func(s runs.Status) string {
 		switch s {
@@ -68,6 +72,7 @@ type dashboardView struct {
 	MockCRMURL    string
 	MockCRMHealth string
 	SalesforceTgt string
+	ERPTgt        string
 	Workflows     []workflowView
 	RecentRuns    []runs.Record
 	SyncedCount   int

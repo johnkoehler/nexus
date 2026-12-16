@@ -65,7 +65,49 @@ func OpenDB(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("apply schema to %s: %w", path, err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate %s: %w", path, err)
+	}
 	return db, nil
+}
+
+// legacyWorkflowIDs maps the pre-scoping workflow IDs and cursor keys to
+// their "<target>/<flow>" replacements, so an existing nexus.db keeps its
+// cursors, ledger, run history and auto-poll switches.
+var (
+	legacyWorkflowIDs = map[string]string{
+		"sync-contacts": "salesforce/sync_contacts",
+		"sync-leads":    "salesforce/sync_leads",
+		"sync-deals":    "salesforce/sync_deals",
+		// ERP workflow's brief life under its pre-rename name.
+		"sapling/sync_contacts": "sapling/sync_contacts",
+	}
+	legacyCursorKeys = map[string]string{
+		"mockcrm:contacts":         "mockcrm:contacts:salesforce",
+		"mockcrm:leads":            "mockcrm:leads:salesforce",
+		"mockcrm:deals":            "mockcrm:deals:salesforce",
+		"mockcrm:contacts:sapling": "mockcrm:contacts:sapling",
+	}
+)
+
+// migrate renames legacy workflow IDs in place. It is idempotent: once
+// renamed, there is nothing left to match.
+func migrate(db *sql.DB) error {
+	for old, next := range legacyWorkflowIDs {
+		for _, table := range []string{"idempotency_ledger", "workflow_settings", "runs"} {
+			// OR IGNORE: a row already present under the new ID wins.
+			if _, err := db.Exec("UPDATE OR IGNORE "+table+" SET workflow_id = ? WHERE workflow_id = ?", next, old); err != nil {
+				return fmt.Errorf("rename workflow %s in %s: %w", old, table, err)
+			}
+		}
+	}
+	for old, next := range legacyCursorKeys {
+		if _, err := db.Exec("UPDATE OR IGNORE cursors SET key = ? WHERE key = ?", next, old); err != nil {
+			return fmt.Errorf("rename cursor %s: %w", old, err)
+		}
+	}
+	return nil
 }
 
 // TimeLayout is the fixed-width UTC layout used for every stored timestamp

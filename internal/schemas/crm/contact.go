@@ -62,6 +62,14 @@ func (c Contact) Validate() error {
 	return nil
 }
 
+// FullName is "First Last", or just the last name when there is no first name.
+func (c Contact) FullName() string {
+	if c.FirstName == "" {
+		return c.LastName
+	}
+	return c.FirstName + " " + c.LastName
+}
+
 // Fingerprint returns the copy of c that is hashed for idempotency: the
 // record's content without its modification timestamp, so a touch that
 // changes nothing doesn't trigger a duplicate write.

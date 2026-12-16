@@ -21,6 +21,10 @@
         {{.SalesforceTgt}}
       </div>
       <div class="card">
+        <h2>SAPling (target)</h2>
+        {{.ERPTgt}}
+      </div>
+      <div class="card">
         <h2>Mock CRM (source)</h2>
         {{.MockCRMURL}} &mdash; {{.MockCRMHealth}}
       </div>
@@ -35,18 +39,18 @@
       <tr><th>Workflow</th><th>Schema</th><th>Cursor (updated_since)</th><th>Auto-poll</th><th></th></tr>
       {{range .Workflows}}
       <tr>
-        <td><a href="/workflows/{{.ID}}">{{.ID}}</a></td>
+        <td><a href="/workflows/{{.ID | pathEscape}}">{{.ID}}</a></td>
         <td><code>{{.Schema}}</code></td>
         <td>{{formatTime .Cursor}}</td>
         <td>
-          <form class="inline" method="post" action="/workflows/{{.ID}}/auto-poll">
+          <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/auto-poll">
             <input type="hidden" name="enabled" value="{{if .AutoPoll}}false{{else}}true{{end}}">
             <button type="submit" title="Click to turn {{if .AutoPoll}}off{{else}}on{{end}}">{{if .AutoPoll}}On{{else}}Off{{end}}</button>
           </form>
         </td>
         <td>
-          <form class="inline" method="post" action="/workflows/{{.ID}}/poll"><button type="submit">Poll Now</button></form>
-          <form class="inline" method="post" action="/workflows/{{.ID}}/reset-cursor"><button type="submit">Reset Cursor</button></form>
+          <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/poll"><button type="submit">Poll Now</button></form>
+          <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/reset-cursor"><button type="submit">Reset Cursor</button></form>
         </td>
       </tr>
       {{end}}

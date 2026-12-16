@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	LeadsWorkflowID = "sync-leads"
-	LeadsCursorKey  = "mockcrm:leads"
+	LeadsWorkflowID = "salesforce/sync_leads"
+	LeadsCursorKey  = "mockcrm:leads:salesforce"
 )
 
 type LeadSource interface {

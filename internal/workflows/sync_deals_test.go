@@ -58,7 +58,7 @@ func deal(id, contactID, updatedAt string) mockcrm.RawDeal {
 	}
 }
 
-func newDealsWorkflow(contacts []mockcrm.RawContact, deals []mockcrm.RawDeal, sink *orderSink) (*SyncDealsWorkflow, *SyncContactsWorkflow, platform.CursorStore, *runs.MemoryStore) {
+func newDealsWorkflow(contacts []mockcrm.RawContact, deals []mockcrm.RawDeal, sink *orderSink) (*SyncDealsWorkflow, *SalesforceContactsWorkflow, platform.CursorStore, *runs.MemoryStore) {
 	cursors := platform.NewMemoryCursorStore()
 	store := runs.NewMemoryStore()
 	deps := Deps{
@@ -68,7 +68,7 @@ func newDealsWorkflow(contacts []mockcrm.RawContact, deals []mockcrm.RawDeal, si
 		Runs:    store,
 		Retry:   platform.RetryPolicy{MaxAttempts: 2, BaseDelay: time.Millisecond},
 	}
-	cw := &SyncContactsWorkflow{Deps: deps, Source: &fakeSource{contacts: contacts}, Sink: sink}
+	cw := &SalesforceContactsWorkflow{Deps: deps, Source: &fakeSource{contacts: contacts}, Sink: sink}
 	dw := &SyncDealsWorkflow{Deps: deps, Source: &fakeDealSource{deals: deals}, Sink: sink, Contacts: cw}
 	return dw, cw, cursors, store
 }

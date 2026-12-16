@@ -20,6 +20,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	view := dashboardView{
 		MockCRMURL:    s.mockcrmURL,
 		SalesforceTgt: s.salesforceTgt,
+		ERPTgt:        s.erpTgt,
 		PollError:     r.URL.Query().Get("poll_error"),
 	}
 	if err := s.mockcrm.Health(ctx); err != nil {

@@ -73,10 +73,10 @@ func (f *fakeSink) UpsertContact(_ context.Context, c salesforce.RawContact) err
 	return nil
 }
 
-func newTestWorkflow(source *fakeSource, sink *fakeSink) (*SyncContactsWorkflow, platform.CursorStore, *runs.MemoryStore) {
+func newTestWorkflow(source *fakeSource, sink *fakeSink) (*SalesforceContactsWorkflow, platform.CursorStore, *runs.MemoryStore) {
 	cursors := platform.NewMemoryCursorStore()
 	store := runs.NewMemoryStore()
-	return &SyncContactsWorkflow{
+	return &SalesforceContactsWorkflow{
 		Deps: Deps{
 			Cursors: cursors,
 			Ledger:  idempotency.NewMemoryLedger(),
@@ -114,7 +114,7 @@ func TestSync_PushesNewContactsAndAdvancesCursor(t *testing.T) {
 	if len(sink.pushed) != 1 || sink.pushed[0].Email != "ada@example.com" || sink.pushed[0].NexusExternalID != "c1" {
 		t.Fatalf("pushed = %+v", sink.pushed)
 	}
-	cursor, _ := cursors.Get(context.Background(), ContactsCursorKey)
+	cursor, _ := cursors.Get(context.Background(), SalesforceContactsCursorKey)
 	if !cursor.Equal(mustTime(t, ts1)) {
 		t.Errorf("cursor = %v, want %v", cursor, ts1)
 	}
@@ -131,7 +131,7 @@ func TestSync_CursorResetResolvesToSkippedIdempotent(t *testing.T) {
 	if err := wf.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := cursors.Set(ctx, ContactsCursorKey, time.Time{}); err != nil { // "Reset Cursor"
+	if err := cursors.Set(ctx, SalesforceContactsCursorKey, time.Time{}); err != nil { // "Reset Cursor"
 		t.Fatal(err)
 	}
 	if err := wf.Run(ctx); err != nil {
@@ -195,7 +195,7 @@ func TestSync_UnmappableContactIsRecordedAndCursorMovesPast(t *testing.T) {
 	if len(got) != 2 || got[0] != runs.StatusValidationFailed || got[1] != runs.StatusSynced {
 		t.Errorf("statuses = %v", got)
 	}
-	cursor, _ := cursors.Get(context.Background(), ContactsCursorKey)
+	cursor, _ := cursors.Get(context.Background(), SalesforceContactsCursorKey)
 	if !cursor.Equal(mustTime(t, ts2)) {
 		t.Errorf("cursor = %v, want %v (poison record must not block it)", cursor, ts2)
 	}
@@ -215,7 +215,7 @@ func TestSync_FreezesCursorOnPushFailureButKeepsProcessing(t *testing.T) {
 	if len(sink.pushed) != 1 || sink.pushed[0].NexusExternalID != "c2" {
 		t.Fatalf("pushed = %+v, want only c2", sink.pushed)
 	}
-	cursor, _ := cursors.Get(context.Background(), ContactsCursorKey)
+	cursor, _ := cursors.Get(context.Background(), SalesforceContactsCursorKey)
 	if !cursor.IsZero() {
 		t.Errorf("cursor = %v, want zero (frozen before the failed record)", cursor)
 	}
@@ -228,7 +228,7 @@ func TestSync_FreezesCursorOnPushFailureButKeepsProcessing(t *testing.T) {
 	if len(sink.pushed) != 2 {
 		t.Errorf("pushed %d total, want 2 (c2 must not be re-pushed)", len(sink.pushed))
 	}
-	cursor, _ = cursors.Get(context.Background(), ContactsCursorKey)
+	cursor, _ = cursors.Get(context.Background(), SalesforceContactsCursorKey)
 	if !cursor.Equal(mustTime(t, ts2)) {
 		t.Errorf("cursor = %v, want %v", cursor, ts2)
 	}
@@ -250,7 +250,7 @@ func TestSync_RetriesTransientPollErrors(t *testing.T) {
 	}
 
 	source.failures = 10
-	wf.Cursors.Set(context.Background(), ContactsCursorKey, time.Time{})
+	wf.Cursors.Set(context.Background(), SalesforceContactsCursorKey, time.Time{})
 	if err := wf.Run(context.Background()); err == nil {
 		t.Errorf("Run succeeded despite persistent poll failure")
 	}

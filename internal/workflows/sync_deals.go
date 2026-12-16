@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	DealsWorkflowID = "sync-deals"
-	DealsCursorKey  = "mockcrm:deals"
+	DealsWorkflowID = "salesforce/sync_deals"
+	DealsCursorKey  = "mockcrm:deals:salesforce"
 )
 
 type DealSource interface {
@@ -25,7 +25,7 @@ type DealSink interface {
 }
 
 // ContactEnsurer guarantees a contact has been synced to the target.
-// *SyncContactsWorkflow implements it.
+// *SalesforceContactsWorkflow implements it.
 type ContactEnsurer interface {
 	EnsureContact(ctx context.Context, id string) error
 }

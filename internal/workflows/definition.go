@@ -45,7 +45,7 @@ func commonSteps(pollOp, mapOp, prepare string) []Step {
 	)
 }
 
-func (w *SyncContactsWorkflow) Describe() Definition {
+func (w *SalesforceContactsWorkflow) Describe() Definition {
 	return Definition{
 		Description: "One-way sync of Contacts from Mock CRM into Salesforce.",
 		Source:      Endpoint{"Mock CRM", "GET /api/contacts?updated_since=<cursor>"},
@@ -55,7 +55,42 @@ func (w *SyncContactsWorkflow) Describe() Definition {
 			"Mock CRM contact -> crm.contact.v1 (pipe-delimited notes split into structured entries) -> Salesforce Contact.",
 			"",
 		),
-		Notes: []string{"Also exposes EnsureContact, used by sync-deals to guarantee a contact exists before its deal is pushed."},
+		Notes: []string{"Also exposes EnsureContact, used by salesforce/sync_deals to guarantee a contact exists before its deal is pushed."},
+	}
+}
+
+func (w *ERPContactsWorkflow) Describe() Definition {
+	return Definition{
+		Description: "One-way sync of Contacts from Mock CRM into the SAPling as Customers.",
+		Source:      Endpoint{"Mock CRM", "GET /api/contacts?updated_since=<cursor>"},
+		Target:      Endpoint{"SAPling", "POST /api/customers (de-duplicated on externalRef), PATCH if it already existed"},
+		Steps: commonSteps(
+			"Fetch contacts changed since the cursor, paginated; transient errors are retried with backoff.",
+			"Mock CRM contact -> crm.contact.v1 -> ERP Customer (name = company, else the person's name; externalRef = mockcrm:<id>).",
+			"",
+		),
+		Notes: []string{
+			"The ERP owns credit limit, payment terms and blocked: they are never sent, so a sync never overwrites them.",
+			"Phone and notes have no home on an ERP customer and are dropped.",
+			"Two contacts at the same company become two customers (one per CRM contact); there is no account de-duplication yet.",
+		},
+	}
+}
+
+func (w *FanoutContactsWorkflow) Describe() Definition {
+	return Definition{
+		Description: "Syncs Contacts from Mock CRM into Salesforce and the SAPling in one pass: one poll, one mapping, two writes.",
+		Source:      Endpoint{"Mock CRM", "GET /api/contacts?updated_since=<cursor>"},
+		Target:      Endpoint{"Salesforce + SAPling", "Upsert Contact; POST/PATCH Customer"},
+		Steps: commonSteps(
+			"Fetch contacts changed since the cursor, paginated; transient errors are retried with backoff.",
+			"Mock CRM contact -> crm.contact.v1 -> Salesforce Contact and ERP Customer (same mappers as the single-target workflows).",
+			"",
+		),
+		Notes: []string{
+			"Both targets are always attempted. If either fails the record is TARGET_ERROR and the cursor freezes; the next cycle re-sends to both (safe: both writes are idempotent upserts).",
+			"Has its own cursor and ledger, independent of salesforce/sync_contacts and sapling/sync_contacts. Running it alongside them is redundant but harmless.",
+		},
 	}
 }
 
@@ -83,6 +118,6 @@ func (w *SyncDealsWorkflow) Describe() Definition {
 			"Mock CRM deal -> crm.deal.v1 -> Salesforce Opportunity.",
 			"Ensure the linked contact exists in Salesforce (fetch and sync it if the ledger hasn't seen it), so out-of-order updates never reference a missing contact.",
 		),
-		DependsOn: []string{ContactsWorkflowID},
+		DependsOn: []string{SalesforceContactsWorkflowID},
 	}
 }

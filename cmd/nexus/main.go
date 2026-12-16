@@ -16,6 +16,7 @@ import (
 
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
+	"nexus/internal/connectors/sapling"
 	"nexus/internal/idempotency"
 	"nexus/internal/platform"
 	"nexus/internal/runs"
@@ -70,6 +71,17 @@ func main() {
 		logger.Warn("salesforce not configured; using offline in-memory fixture target")
 	}
 
+	// The SAPling is optional the same way.
+	var erpSink workflows.CustomerSink
+	erpTarget := "offline fixture (no ERP configured)"
+	if cfg.SAPlingBaseURL != "" {
+		erpSink = sapling.NewClient(cfg.SAPlingBaseURL, cfg.SAPlingAPIKey, &http.Client{Timeout: 15 * time.Second})
+		erpTarget = cfg.SAPlingBaseURL
+	} else {
+		erpSink = sapling.NewFixtureSink()
+		logger.Warn("sapling not configured; using offline in-memory fixture target")
+	}
+
 	deps := workflows.Deps{
 		Cursors: cursors,
 		Ledger:  ledger,
@@ -77,17 +89,19 @@ func main() {
 		Runs:    runsStore,
 		Retry:   platform.RetryPolicy{MaxAttempts: 3, BaseDelay: 500 * time.Millisecond, MaxDelay: 5 * time.Second},
 	}
-	contacts := &workflows.SyncContactsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
+	contacts := &workflows.SalesforceContactsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
+	erpContacts := &workflows.ERPContactsWorkflow{Deps: deps, Source: crmClient, Sink: erpSink}
+	fanoutContacts := &workflows.FanoutContactsWorkflow{Deps: deps, Source: crmClient, Salesforce: sink, ERP: erpSink}
 	leads := &workflows.SyncLeadsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
 	deals := &workflows.SyncDealsWorkflow{Deps: deps, Source: crmClient, Sink: sink, Contacts: contacts}
 
 	// Contacts run first each cycle; deals also ensure their own contact, so
 	// order is a courtesy rather than a correctness requirement.
-	all := []workflows.Workflow{contacts, leads, deals}
+	all := []workflows.Workflow{contacts, erpContacts, fanoutContacts, leads, deals}
 
 	autoPoll := platform.NewSQLiteAutoPollStore(db, cfg.AutoPoll)
 
-	webServer := web.NewServer(logger, all, cursors, autoPoll, runsStore, platform.NewDBResetter(db), crmClient, cfg.MockCRMBaseURL, sfTarget)
+	webServer := web.NewServer(logger, all, cursors, autoPoll, runsStore, platform.NewDBResetter(db), crmClient, cfg.MockCRMBaseURL, sfTarget, erpTarget)
 	httpServer := &http.Server{Addr: cfg.WebAddr, Handler: webServer.Handler()}
 
 	var wg sync.WaitGroup

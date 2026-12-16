@@ -20,6 +20,11 @@ type Config struct {
 	SalesforceBaseURL     string
 	SalesforceAccessToken string
 
+	// The SAPling is optional in the same way: with no base URL, Nexus
+	// writes customers to an offline in-memory fixture.
+	SAPlingBaseURL string
+	SAPlingAPIKey  string
+
 	PollInterval time.Duration
 	// AutoPoll is the default for workflows with no auto-poll choice saved
 	// from the UI. Off by default: syncs happen via Poll Now until a
@@ -47,6 +52,8 @@ func LoadConfig() (Config, error) {
 		MockCRMAPIToken:       os.Getenv("MOCKCRM_API_TOKEN"),
 		SalesforceBaseURL:     os.Getenv("NEXUS_SALESFORCE_BASE_URL"),
 		SalesforceAccessToken: os.Getenv("NEXUS_SALESFORCE_ACCESS_TOKEN"),
+		SAPlingBaseURL:        os.Getenv("SAPLING_BASE_URL"),
+		SAPlingAPIKey:         os.Getenv("SAPLING_API_KEY"),
 		PollInterval:          defaultPollInterval,
 		WebAddr:               envOr("NEXUS_WEB_ADDR", defaultWebAddr),
 		DBPath:                envOr("NEXUS_DB_PATH", defaultDBPath),
@@ -76,6 +83,16 @@ func LoadConfig() (Config, error) {
 	}
 	if (cfg.SalesforceBaseURL == "") != (cfg.SalesforceAccessToken == "") {
 		return Config{}, fmt.Errorf("NEXUS_SALESFORCE_BASE_URL and NEXUS_SALESFORCE_ACCESS_TOKEN must be set together")
+	}
+
+	if (cfg.SAPlingBaseURL == "") != (cfg.SAPlingAPIKey == "") {
+		return Config{}, fmt.Errorf("SAPLING_BASE_URL and SAPLING_API_KEY must be set together")
+	}
+	if cfg.SAPlingBaseURL != "" {
+		u, err := url.Parse(cfg.SAPlingBaseURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return Config{}, fmt.Errorf("SAPLING_BASE_URL must be a full URL like http://localhost:8100, got %q", cfg.SAPlingBaseURL)
+		}
 	}
 
 	if cfg.SalesforceBaseURL != "" {

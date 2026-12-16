@@ -43,7 +43,7 @@ func newTestServer(t *testing.T) (*httptest.Server, runs.Store) {
 	runsStore := runs.NewMemoryStore()
 	cursors := platform.NewMemoryCursorStore()
 
-	wf := &workflows.SyncContactsWorkflow{
+	wf := &workflows.SalesforceContactsWorkflow{
 		Deps: workflows.Deps{
 			Cursors: cursors,
 			Ledger:  idempotency.NewMemoryLedger(),
@@ -57,7 +57,7 @@ func newTestServer(t *testing.T) (*httptest.Server, runs.Store) {
 	}
 
 	srv := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), []workflows.Workflow{wf}, cursors, platform.NewMemoryAutoPollStore(false), runsStore, noopResetter{},
-		fakeHealth{}, "http://mockcrm.example.com", "offline fixture")
+		fakeHealth{}, "http://mockcrm.example.com", "offline fixture", "offline fixture")
 	return httptest.NewServer(srv.Handler()), runsStore
 }
 
@@ -82,7 +82,7 @@ func TestServer_PollThenRunsShowUpInHistory(t *testing.T) {
 	client := ts.Client()
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }
 
-	resp, err := client.Post(ts.URL+"/workflows/sync-contacts/poll", "application/x-www-form-urlencoded", nil)
+	resp, err := client.Post(ts.URL+"/workflows/salesforce%2Fsync_contacts/poll", "application/x-www-form-urlencoded", nil)
 	if err != nil {
 		t.Fatalf("POST poll: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestServer_MappingPreview(t *testing.T) {
 	ts, _ := newTestServer(t)
 	defer ts.Close()
 
-	form := url.Values{"workflow": {"sync-contacts"}, "source_json": {sampleMockCRMContactJSON}}
+	form := url.Values{"workflow": {"salesforce/sync_contacts"}, "source_json": {sampleMockCRMContactJSON}}
 	resp, err := http.PostForm(ts.URL+"/mapping/preview", form)
 	if err != nil {
 		t.Fatalf("POST /mapping/preview: %v", err)
@@ -143,7 +143,7 @@ func TestServer_MappingPreview_InvalidJSON(t *testing.T) {
 	ts, _ := newTestServer(t)
 	defer ts.Close()
 
-	form := url.Values{"workflow": {"sync-contacts"}, "source_json": {"{not json"}}
+	form := url.Values{"workflow": {"salesforce/sync_contacts"}, "source_json": {"{not json"}}
 	resp, err := http.PostForm(ts.URL+"/mapping/preview", form)
 	if err != nil {
 		t.Fatalf("POST /mapping/preview: %v", err)
@@ -169,9 +169,9 @@ func TestServer_WorkflowPages(t *testing.T) {
 		wantStatus int
 		wantBody   string
 	}{
-		{"/workflows", http.StatusOK, "sync-contacts"},
-		{"/workflows/sync-contacts", http.StatusOK, "crm.contact.v1"},
-		{"/workflows/sync-contacts", http.StatusOK, "idempotency check"},
+		{"/workflows", http.StatusOK, "salesforce/sync_contacts"},
+		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "crm.contact.v1"},
+		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "idempotency check"},
 		{"/workflows/nope", http.StatusNotFound, "Workflow not found"},
 	}
 	for _, tt := range tests {
@@ -199,17 +199,17 @@ func TestServer_ToggleAutoPoll(t *testing.T) {
 	client := ts.Client()
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }
 
-	resp, err := client.PostForm(ts.URL+"/workflows/sync-contacts/auto-poll",
-		url.Values{"enabled": {"true"}, "next": {"/workflows/sync-contacts"}})
+	resp, err := client.PostForm(ts.URL+"/workflows/salesforce%2Fsync_contacts/auto-poll",
+		url.Values{"enabled": {"true"}, "next": {"/workflows/salesforce%2Fsync_contacts"}})
 	if err != nil {
 		t.Fatalf("POST auto-poll: %v", err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/workflows/sync-contacts" {
-		t.Fatalf("status=%d location=%q, want 303 to /workflows/sync-contacts", resp.StatusCode, resp.Header.Get("Location"))
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/workflows/salesforce%2Fsync_contacts" {
+		t.Fatalf("status=%d location=%q, want 303 to /workflows/salesforce%%2Fsync_contacts", resp.StatusCode, resp.Header.Get("Location"))
 	}
 
-	page, err := http.Get(ts.URL + "/workflows/sync-contacts")
+	page, err := http.Get(ts.URL + "/workflows/salesforce%2Fsync_contacts")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestServer_ToggleAutoPoll(t *testing.T) {
 	}
 
 	// An off-site "next" must not become an open redirect.
-	resp, err = client.PostForm(ts.URL+"/workflows/sync-contacts/auto-poll",
+	resp, err = client.PostForm(ts.URL+"/workflows/salesforce%2Fsync_contacts/auto-poll",
 		url.Values{"enabled": {"false"}, "next": {"//evil.example"}})
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +235,7 @@ func TestServer_HeaderOnEveryPage(t *testing.T) {
 	ts, _ := newTestServer(t)
 	defer ts.Close()
 
-	for _, path := range []string{"/", "/workflows", "/workflows/sync-contacts", "/runs", "/mapping"} {
+	for _, path := range []string{"/", "/workflows", "/workflows/salesforce%2Fsync_contacts", "/runs", "/mapping"} {
 		resp, err := http.Get(ts.URL + path)
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)

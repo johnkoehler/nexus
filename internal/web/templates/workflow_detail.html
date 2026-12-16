@@ -23,7 +23,7 @@
       <tr><th>Target</th><td>{{.Def.Target.System}} &mdash; {{.Def.Target.Operation}}</td></tr>
       <tr><th>Canonical schema</th><td><code>{{.Schema}}</code></td></tr>
       <tr><th>Cursor key</th><td><code>{{.CursorKey}}</code></td></tr>
-      <tr><th>Depends on</th><td>{{range .Def.DependsOn}}<a href="/workflows/{{.}}">{{.}}</a> {{else}}&mdash;{{end}}</td></tr>
+      <tr><th>Depends on</th><td>{{range .Def.DependsOn}}<a href="/workflows/{{. | pathEscape}}">{{.}}</a> {{else}}&mdash;{{end}}</td></tr>
     </table>
 
     <h2>Steps</h2>
@@ -41,14 +41,14 @@
     <h2>State</h2>
     <p>Cursor (updated_since): {{formatTime .Cursor}}</p>
     <p>Auto-poll: <strong>{{if .AutoPoll}}On{{else}}Off{{end}}</strong>
-      <form class="inline" method="post" action="/workflows/{{.ID}}/auto-poll">
+      <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/auto-poll">
         <input type="hidden" name="enabled" value="{{if .AutoPoll}}false{{else}}true{{end}}">
-        <input type="hidden" name="next" value="/workflows/{{.ID}}">
+        <input type="hidden" name="next" value="/workflows/{{.ID | pathEscape}}">
         <button type="submit">Turn {{if .AutoPoll}}off{{else}}on{{end}}</button>
       </form>
     </p>
-    <form class="inline" method="post" action="/workflows/{{.ID}}/poll"><button type="submit">Poll Now</button></form>
-    <form class="inline" method="post" action="/workflows/{{.ID}}/reset-cursor"><button type="submit">Reset Cursor</button></form>
+    <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/poll"><button type="submit">Poll Now</button></form>
+    <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/reset-cursor"><button type="submit">Reset Cursor</button></form>
 
     <h3>Recent runs</h3>
     <table>

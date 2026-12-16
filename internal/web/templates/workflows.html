@@ -14,11 +14,11 @@
       <tr><th>Workflow</th><th>Description</th><th>Flow</th><th>Schema</th><th>Depends on</th></tr>
       {{range .Workflows}}
       <tr>
-        <td><a href="/workflows/{{.ID}}">{{.ID}}</a></td>
+        <td><a href="/workflows/{{.ID | pathEscape}}">{{.ID}}</a></td>
         <td>{{.Description}}</td>
         <td>{{.Source}} &rarr; {{.Target}}</td>
         <td><code>{{.Schema}}</code></td>
-        <td>{{range .DependsOn}}<a href="/workflows/{{.}}">{{.}}</a> {{else}}&mdash;{{end}}</td>
+        <td>{{range .DependsOn}}<a href="/workflows/{{. | pathEscape}}">{{.}}</a> {{else}}&mdash;{{end}}</td>
       </tr>
       {{end}}
     </table>
