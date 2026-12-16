@@ -20,15 +20,16 @@ func ToContact(raw connector.RawContact) (schemas.Contact, error) {
 		return schemas.Contact{}, fmt.Errorf("map mockcrm contact %s: %w", raw.ID, err)
 	}
 	c := schemas.Contact{
-		Schema:          schemas.ContactSchemaV1,
-		SourceSystem:    connector.SourceSystem,
-		ExternalID:      raw.ID,
-		FirstName:       first,
-		LastName:        last,
-		Email:           strings.TrimSpace(raw.Email),
-		Phone:           raw.Phone,
-		Company:         raw.Company,
-		SourceUpdatedAt: updatedAt,
+		Schema:                 schemas.ContactSchemaV1,
+		SourceSystem:           connector.SourceSystem,
+		ExternalID:             raw.ID,
+		FirstName:              first,
+		LastName:               last,
+		Email:                  strings.TrimSpace(raw.Email),
+		Phone:                  raw.Phone,
+		Company:                raw.Company,
+		OrganisationExternalID: raw.OrganisationID,
+		SourceUpdatedAt:        updatedAt,
 	}
 	if err := c.Validate(); err != nil {
 		return schemas.Contact{}, fmt.Errorf("map mockcrm contact %s: %w", raw.ID, err)

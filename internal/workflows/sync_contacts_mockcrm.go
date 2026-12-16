@@ -20,7 +20,7 @@ const (
 	MockCRMContactsWorkflowID = "mockcrm/sync_contacts"
 	MockCRMContactsCursorKey  = "salesforce:contacts:mockcrm"
 
-	salesforceSystem = "salesforce"
+	salesforceSystem = salesforce.SourceSystem
 )
 
 // SalesforceContactSource is the slice of the Salesforce connector this
@@ -50,6 +50,16 @@ type MockCRMContactsWorkflow struct {
 	Deps
 	Source SalesforceContactSource
 	Sink   MockCRMContactSink
+	// Orgs, if set, syncs a contact's Account to Mock CRM before the contact
+	// and links the contact to the resulting organisation.
+	Orgs OrganisationEnsurer
+}
+
+// OrganisationEnsurer guarantees a Salesforce Account exists as a Mock CRM
+// organisation and returns that organisation's id.
+// *MockCRMOrganisationsWorkflow implements it.
+type OrganisationEnsurer interface {
+	EnsureOrganisation(ctx context.Context, accountID string) (crmOrgID string, err error)
 }
 
 func (w *MockCRMContactsWorkflow) ID() string        { return MockCRMContactsWorkflowID }
@@ -83,18 +93,30 @@ func (w *MockCRMContactsWorkflow) pipeline() *pipeline[salesforce.RawContact] {
 				return mapped{}, err
 			}
 			target := mockcrmmap.FromContact(c)
+			var crmOrgID string // resolved in prepare, applied in push
 			return mapped{
 				canonical:   c,
 				fingerprint: c.Fingerprint(),
 				target:      target,
 				updatedAt:   c.SourceUpdatedAt,
-				prepare: func(context.Context) error {
+				prepare: func(ctx context.Context) error {
 					if raw.NexusExternalID != "" {
 						return fmt.Errorf("%w: salesforce contact %s was written by Nexus from mockcrm %s", ErrSkipOrigin, raw.ID, raw.NexusExternalID)
 					}
+					if c.OrganisationExternalID != "" && w.Orgs != nil {
+						id, err := w.Orgs.EnsureOrganisation(ctx, c.OrganisationExternalID)
+						if err != nil {
+							return err
+						}
+						crmOrgID = id
+					}
 					return nil
 				},
-				push: func(ctx context.Context) error { return w.upsert(ctx, c, target) },
+				push: func(ctx context.Context) error {
+					write := target
+					write.OrganisationID = crmOrgID
+					return w.upsert(ctx, c, write)
+				},
 			}, nil
 		},
 	}
@@ -141,6 +163,7 @@ func (w *MockCRMContactsWorkflow) Describe() Definition {
 	return Definition{
 		Description: "One-way sync of Contacts from Salesforce into Mock CRM, the reverse of salesforce/sync_contacts.",
 		Source:      Endpoint{"Salesforce", "SOQL: SELECT ... FROM Contact WHERE SystemModstamp > <cursor>"},
+		DependsOn:   []string{MockCRMOrganisationsWorkflowID},
 		Target:      Endpoint{"Mock CRM", "PATCH the linked contact, else link by email, else POST /api/contacts"},
 		Steps: commonSteps(
 			"Query Salesforce contacts modified since the cursor.",
@@ -150,7 +173,8 @@ func (w *MockCRMContactsWorkflow) Describe() Definition {
 		Notes: []string{
 			"Mock CRM assigns its own IDs, so Nexus keeps a cross-reference (salesforce id -> mockcrm id) in nexus.db; resetting Nexus state clears it, and the next sync re-links by email.",
 			"A contact whose email already exists in Mock CRM is linked to it and updated rather than duplicated (Mock CRM requires unique emails).",
-			"Company, notes and last-contacted stay Mock CRM's own and are never overwritten.",
+			"A contact's Account is synced to Mock CRM first (mockcrm/sync_organisations) and the contact is linked to that organisation; its company mirrors the organisation's name. Contacts with no Account keep their Mock CRM organisation and company.",
+			"Notes and last-contacted stay Mock CRM's own and are never overwritten.",
 			"Ownership follows origin: contacts created in Mock CRM aren't updated from Salesforce, and contacts created from Salesforce aren't pushed back by salesforce/sync_contacts.",
 			"Salesforce poll errors aren't classified as retryable yet; a failed cycle just retries on the next poll.",
 		},

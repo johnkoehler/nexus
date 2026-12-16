@@ -6,7 +6,7 @@ The goal is **learning by doing**, not building a full production platform—kee
 - **Incremental Polling & Watermarking:** Fetching changes via `updated_since` cursors and handling pagination (`limit` / `offset`).
 - **Event-Driven Ingestion (Webhooks):** Receiving async `WEBHOOK_URL` notifications (`created`, `updated`, `deleted`, `reset`) and reconciling them with polling state.
 - **Adapters / Connectors:** Isolating external system APIs, bearer-token auth, and vendor quirks behind clean Go interfaces.
-- **Domain-Scoped Canonical Mapping:** Transforming between system payloads and focused domain schemas (`contact.v1`, `deal.v1`, `lead.v1`, `activity.v1`) without a monolithic schema.
+- **Domain-Scoped Canonical Mapping:** Transforming between system payloads and focused domain schemas (`organisation.v1`, `contact.v1`, `deal.v1`, `lead.v1`, `activity.v1`) without a monolithic schema.
 - **Workflows & Side-Effect Orchestration:** Executing `poll/event -> validate -> map -> upsert/action` with clear step boundaries, retries, and referential ordering (e.g., syncing `Contact` before `Deal`).
 - **Idempotency & Loop Prevention:** Preventing duplicate writes across retries, cursor resets, and bi-directional sync loops (`echo` suppression).
 
@@ -26,7 +26,7 @@ The goal is **learning by doing**, not building a full production platform—kee
    - Keep `internal/` private to the module.
 3. **Domain-scoped canonical schemas over a monolith** (named by entity and version, e.g. `contact.v1` — never by a system or system kind like "crm" or "erp", since any system can be a source or a target):
    - Do **not** build one giant `CanonicalEverything` struct.
-   - Scope schemas to specific entities (`contact.v1`, `lead.v1`, `deal.v1`, `activity.v1`) containing only the fields needed for cross-system orchestration.
+   - Scope schemas to specific entities (`organisation.v1`, `contact.v1`, `lead.v1`, `deal.v1`, `activity.v1`) containing only the fields needed for cross-system orchestration.
    - Keep system-specific quirks isolated in connector/mapper layers—for example, Mock CRM stores `Contact.notes` as `"<UTC_timestamp>|<text>"` strings, deals reference `contactId` directly (no separate `Account` object), and lead conversion is a server-side transaction (`POST /api/leads/{id}/convert`).
 4. **Explicit boundaries between layers:**
    - Connectors know external HTTP paths, auth headers, and raw JSON DTOs; workflows never parse raw vendor JSON directly.
@@ -51,7 +51,7 @@ When building `internal/connectors/mockcrm`, align directly with the Mock CRM's 
 
 ## Workflow Naming
 
-Workflow IDs are `<target system>/<flow>`: `salesforce/sync_contacts`, `mockcrm/sync_contacts` (Salesforce -> Mock CRM, the reverse direction), `sapling/sync_contacts`, `fanout/sync_contacts` (one poll, writes to every target), `salesforce/sync_leads`, `salesforce/sync_deals`. Each has its own cursor key (`mockcrm:contacts:<target>`), so workflows over the same source advance independently. IDs contain a slash, so web routes use the path-escaped form (`/workflows/salesforce%2Fsync_contacts`).
+Workflow IDs are `<target system>/<flow>`: `salesforce/sync_organisations` (Mock CRM organisation -> Account), `mockcrm/sync_organisations` (Account -> organisation), `salesforce/sync_contacts`, `mockcrm/sync_contacts` (Salesforce -> Mock CRM, the reverse direction), `sapling/sync_contacts`, `fanout/sync_contacts` (one poll, writes to every target), `salesforce/sync_leads`, `salesforce/sync_deals`. Each has its own cursor key (`mockcrm:contacts:<target>`), so workflows over the same source advance independently. IDs contain a slash, so web routes use the path-escaped form (`/workflows/salesforce%2Fsync_contacts`).
 
 ---
 

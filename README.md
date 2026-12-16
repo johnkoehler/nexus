@@ -43,9 +43,11 @@ auto-poll switch:
 
 | Workflow | Does |
 |---|---|
-| `salesforce/sync_contacts` | Mock CRM contacts -> Salesforce Contact |
+| `salesforce/sync_organisations` | Mock CRM organisations -> Salesforce Account (`organisation.v1`) |
+| `mockcrm/sync_organisations` | Salesforce Accounts -> Mock CRM organisations (links by name, never duplicates) |
+| `salesforce/sync_contacts` | Mock CRM contacts -> Salesforce Contact (ensures the contact's organisation/Account first) |
 | `sapling/sync_contacts` | Mock CRM contacts -> ERP Customer (name = company, `externalRef` = `mockcrm:<id>`) |
-| `mockcrm/sync_contacts` | Salesforce contacts -> Mock CRM (the reverse; links by email, never overwrites company/notes) |
+| `mockcrm/sync_contacts` | Salesforce contacts -> Mock CRM (the reverse; links by email and organisation; ensures the Account's organisation first) |
 | `fanout/sync_contacts` | One poll, one mapping, writes to both targets |
 | `salesforce/sync_leads`, `salesforce/sync_deals` | Leads and Deals -> Salesforce |
 
@@ -53,7 +55,7 @@ Running both contact directions is safe: a contact belongs to the system it was
 created in. Contacts Nexus wrote into Salesforce are skipped when polling it, and
 Mock CRM contacts created from Salesforce (tracked in the `xref` table) aren't
 pushed back; both show as `SKIPPED_ORIGIN`. Offline, the Salesforce fixture
-starts with two sample contacts for `mockcrm/sync_contacts` to pull.
+starts with two sample accounts and three contacts for the `mockcrm/*` workflows to pull. Accounts need a `Nexus_External_Id__c` External ID field in the Salesforce org (like Contact, Lead and Opportunity).
 
 An existing `nexus.db` is migrated in place from the old `sync-*` IDs on start.
 

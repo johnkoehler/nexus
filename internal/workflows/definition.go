@@ -55,7 +55,8 @@ func (w *SalesforceContactsWorkflow) Describe() Definition {
 			"Mock CRM contact -> contact.v1 (first/last split from its single name) -> Salesforce Contact.",
 			"",
 		),
-		Notes: []string{"Skips (SKIPPED_ORIGIN) Mock CRM contacts that mockcrm/sync_contacts created from Salesforce, so they aren't echoed back as duplicates.", "Also exposes EnsureContact, used by salesforce/sync_deals to guarantee a contact exists before its deal is pushed."},
+		DependsOn: []string{SalesforceOrganisationsWorkflowID},
+		Notes:     []string{"Skips (SKIPPED_ORIGIN) Mock CRM contacts that mockcrm/sync_contacts created from Salesforce, so they aren't echoed back as duplicates.", "Also exposes EnsureContact, used by salesforce/sync_deals to guarantee a contact exists before its deal is pushed."},
 	}
 }
 
@@ -87,6 +88,7 @@ func (w *FanoutContactsWorkflow) Describe() Definition {
 			"Mock CRM contact -> contact.v1 -> Salesforce Contact and ERP Customer (same mappers as the single-target workflows).",
 			"",
 		),
+		DependsOn: []string{SalesforceOrganisationsWorkflowID},
 		Notes: []string{
 			"A contact that mockcrm/sync_contacts created from Salesforce is sent to the ERP but not back to Salesforce.",
 			"Both targets are always attempted. If either fails the record is TARGET_ERROR and the cursor freezes; the next cycle re-sends to both (safe: both writes are idempotent upserts).",

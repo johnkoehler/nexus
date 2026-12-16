@@ -105,6 +105,45 @@ func skipEcho(c schemas.Contact) error {
 	return fmt.Errorf("%w: mockcrm contact %s was created from a salesforce contact", ErrSkipOrigin, c.ExternalID)
 }
 
+// AccountEnsurer guarantees a Mock CRM organisation exists as a Salesforce
+// Account. *SalesforceOrganisationsWorkflow implements it.
+type AccountEnsurer interface {
+	EnsureOrganisation(ctx context.Context, crmOrgID string) error
+}
+
+// salesforceContactPush is the Salesforce-bound write shared by
+// salesforce/sync_contacts and the fanout workflow: skip echoes, make sure
+// the contact's Account exists, point the contact at it, upsert.
+type salesforceContactPush struct {
+	deps     Deps
+	accounts AccountEnsurer // optional: nil leaves contacts unlinked
+	sink     ContactSink
+}
+
+// push reports skipped=true when the contact was created from Salesforce.
+func (p salesforceContactPush) push(ctx context.Context, c schemas.Contact, t salesforce.RawContact) (skipped bool, err error) {
+	if echo, err := p.deps.createdFromSalesforce(ctx, c.ExternalID); err != nil || echo {
+		return echo, err
+	}
+	if c.OrganisationExternalID != "" {
+		// An organisation created from a Salesforce Account is referenced by
+		// that Account's Id; any other is ensured as an Account first and
+		// referenced by its Nexus external id.
+		if sfID, fromSF, err := originAccount(ctx, p.deps.XRef, c.OrganisationExternalID); err != nil {
+			return false, err
+		} else if fromSF {
+			t.AccountID, t.AccountExternalID = sfID, ""
+		} else if p.accounts != nil {
+			if err := p.accounts.EnsureOrganisation(ctx, c.OrganisationExternalID); err != nil {
+				return false, err
+			}
+		} else {
+			t.AccountExternalID = ""
+		}
+	}
+	return false, p.sink.UpsertContact(ctx, t)
+}
+
 // SalesforceContactsWorkflow syncs Contacts one-directionally from Mock CRM
 // into Salesforce: poll for contacts changed since the last cursor, map to
 // contact.v1, skip anything whose content was already synced, push, then
@@ -113,6 +152,9 @@ type SalesforceContactsWorkflow struct {
 	Deps
 	Source ContactSource
 	Sink   ContactSink
+	// Accounts, if set, syncs a contact's organisation to Salesforce before
+	// the contact and links the two.
+	Accounts AccountEnsurer
 }
 
 func (w *SalesforceContactsWorkflow) ID() string        { return SalesforceContactsWorkflowID }
@@ -167,12 +209,11 @@ func (w *SalesforceContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 func (w *SalesforceContactsWorkflow) target(c schemas.Contact) (any, func(context.Context) error) {
 	t := salesforcemap.FromContact(c)
 	return t, func(ctx context.Context) error {
-		if echo, err := w.createdFromSalesforce(ctx, c.ExternalID); err != nil {
-			return err
-		} else if echo {
+		skipped, err := salesforceContactPush{w.Deps, w.Accounts, w.Sink}.push(ctx, c, t)
+		if skipped {
 			return skipEcho(c)
 		}
-		return w.Sink.UpsertContact(ctx, t)
+		return err
 	}
 }
 
@@ -220,6 +261,8 @@ type FanoutContactsWorkflow struct {
 	Source     ContactSource
 	Salesforce ContactSink
 	ERP        CustomerSink
+	// Accounts, if set, syncs a contact's organisation to Salesforce first.
+	Accounts AccountEnsurer
 }
 
 func (w *FanoutContactsWorkflow) ID() string        { return FanoutContactsWorkflowID }
@@ -248,12 +291,8 @@ func (w *FanoutContactsWorkflow) pipeline() *pipeline[mockcrm.RawContact] {
 		return t, func(ctx context.Context) error {
 			var errs []error
 			// A contact created from Salesforce still goes to the ERP, just not back to Salesforce.
-			if echo, err := w.createdFromSalesforce(ctx, c.ExternalID); err != nil {
-				errs = append(errs, err)
-			} else if !echo {
-				if err := w.Salesforce.UpsertContact(ctx, t.Salesforce); err != nil {
-					errs = append(errs, fmt.Errorf("salesforce: %w", err))
-				}
+			if _, err := (salesforceContactPush{w.Deps, w.Accounts, w.Salesforce}).push(ctx, c, t.Salesforce); err != nil {
+				errs = append(errs, fmt.Errorf("salesforce: %w", err))
 			}
 			if err := w.ERP.UpsertCustomer(ctx, t.SAPling); err != nil {
 				errs = append(errs, fmt.Errorf("sapling: %w", err))

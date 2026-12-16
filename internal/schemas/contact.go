@@ -30,6 +30,11 @@ type Contact struct {
 	Phone     string
 	Company   string
 
+	// OrganisationExternalID is the contact's organisation's ID in
+	// SourceSystem (empty if none). The workflow guarantees that organisation
+	// is synced before the contact.
+	OrganisationExternalID string
+
 	// SourceUpdatedAt is the source system's last-modified timestamp. It
 	// drives cursor advancement but is deliberately excluded from the
 	// idempotency content hash (see Fingerprint).

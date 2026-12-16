@@ -20,6 +20,7 @@ type RawContact struct {
 	Email           string   `json:"email"`
 	Phone           string   `json:"phone,omitempty"`
 	Company         string   `json:"company"`
+	OrganisationID  string   `json:"organisationId,omitempty"`
 	Notes           []string `json:"notes"`
 	LastContactedAt string   `json:"lastContactedAt,omitempty"`
 	UpdatedAt       string   `json:"updatedAt"`
@@ -47,6 +48,12 @@ type ContactWrite struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
 	Phone string `json:"phone"`
+
+	// Company and OrganisationID are sent only when set: an empty value
+	// means "no information", not "clear it". Mock CRM mirrors the
+	// organisation's name into company itself.
+	Company        string `json:"company,omitempty"`
+	OrganisationID string `json:"organisationId,omitempty"`
 }
 
 // CreateContact creates a contact and returns it (with its server-assigned ID).

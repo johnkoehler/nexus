@@ -69,12 +69,12 @@
 
   <!-- canonical pills (what Nexus carries) -->
   <g fill="#dcfce7" stroke="#16a34a" stroke-width="1.5">
-    <rect x="455" y="228" width="130" height="74" rx="8"/>
+    <rect x="455" y="222" width="130" height="92" rx="8"/>
     <rect x="455" y="410" width="130" height="50" rx="8"/>
     <rect x="455" y="585" width="130" height="50" rx="8"/>
   </g>
   <g text-anchor="middle" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="#14532d">
-    <text x="520" y="251">contact.v1</text><text x="520" y="268">lead.v1</text><text x="520" y="285">deal.v1</text>
+    <text x="520" y="244">organisation.v1</text><text x="520" y="262">contact.v1</text><text x="520" y="280">lead.v1</text><text x="520" y="298">deal.v1</text>
     <text x="520" y="440">deal.v1</text>
     <text x="520" y="614">invoice.v1</text>
   </g>
@@ -95,8 +95,8 @@
   </g>
 
   <g font-size="12" fill="#0f172a" text-anchor="middle">
-    <text x="337" y="242">lead · contact · deal</text>
-    <text x="702" y="242">lead · contact · deal</text>
+    <text x="337" y="242" font-size="11.5">organisation · contact · lead · deal</text>
+    <text x="702" y="242" font-size="11.5">organisation · contact · lead · deal</text>
     <text x="950" y="277">contact → customer</text>
     <text x="337" y="427">won deal</text>
     <text x="950" y="427">sales order</text>

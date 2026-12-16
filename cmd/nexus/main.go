@@ -63,6 +63,8 @@ func main() {
 		workflows.LeadSink
 		workflows.DealSink
 		workflows.SalesforceContactSource
+		workflows.AccountSink
+		workflows.AccountSource
 	}
 	sfTarget := "offline fixture (no sandbox configured)"
 	if cfg.SalesforceBaseURL != "" {
@@ -94,16 +96,20 @@ func main() {
 		XRef:    xref.NewSQLiteStore(db),
 		Retry:   platform.RetryPolicy{MaxAttempts: 3, BaseDelay: 500 * time.Millisecond, MaxDelay: 5 * time.Second},
 	}
-	contacts := &workflows.SalesforceContactsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
+	// Organisations sync both ways; contact workflows ensure a contact's
+	// organisation exists in the target first.
+	sfOrgs := &workflows.SalesforceOrganisationsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
+	crmOrgs := &workflows.MockCRMOrganisationsWorkflow{Deps: deps, Source: sink, Sink: crmClient}
+	contacts := &workflows.SalesforceContactsWorkflow{Deps: deps, Source: crmClient, Sink: sink, Accounts: sfOrgs}
 	erpContacts := &workflows.ERPContactsWorkflow{Deps: deps, Source: crmClient, Sink: erpSink}
-	fanoutContacts := &workflows.FanoutContactsWorkflow{Deps: deps, Source: crmClient, Salesforce: sink, ERP: erpSink}
-	mockcrmContacts := &workflows.MockCRMContactsWorkflow{Deps: deps, Source: sink, Sink: crmClient}
+	fanoutContacts := &workflows.FanoutContactsWorkflow{Deps: deps, Source: crmClient, Salesforce: sink, ERP: erpSink, Accounts: sfOrgs}
+	mockcrmContacts := &workflows.MockCRMContactsWorkflow{Deps: deps, Source: sink, Sink: crmClient, Orgs: crmOrgs}
 	leads := &workflows.SyncLeadsWorkflow{Deps: deps, Source: crmClient, Sink: sink}
 	deals := &workflows.SyncDealsWorkflow{Deps: deps, Source: crmClient, Sink: sink, Contacts: contacts}
 
 	// Contacts run first each cycle; deals also ensure their own contact, so
 	// order is a courtesy rather than a correctness requirement.
-	all := []workflows.Workflow{contacts, erpContacts, fanoutContacts, mockcrmContacts, leads, deals}
+	all := []workflows.Workflow{sfOrgs, crmOrgs, contacts, erpContacts, fanoutContacts, mockcrmContacts, leads, deals}
 
 	autoPoll := platform.NewSQLiteAutoPollStore(db, cfg.AutoPoll)
 
@@ -154,12 +160,17 @@ func main() {
 	logger.Info("nexus shut down")
 }
 
-// seedFixtureContacts puts two contacts in the offline Salesforce fixture as
+// seedFixtureContacts puts two accounts and three contacts in the offline Salesforce fixture as
 // if users had created them there, so mockcrm/sync_contacts has something to
-// pull without a sandbox. One shares an email with a seeded Mock CRM contact
-// (it gets linked, not duplicated); one is new.
+// pull without a sandbox. Hermione shares an email with a seeded Mock CRM
+// contact (linked, not duplicated); Minerva's Account, Hogwarts, matches a
+// seeded Mock CRM organisation by name (linked); Griphook and his Account,
+// Gringotts Bank, are new.
 func seedFixtureContacts(f *salesforce.FixtureSink) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
+	f.AddAccount(salesforce.RawAccount{ID: "001FIXTURE01", Name: "Hogwarts", Website: "https://hogwarts.edu", Industry: "Education", SystemModstamp: now.Add(-72 * time.Hour)})
+	f.AddAccount(salesforce.RawAccount{ID: "001FIXTURE02", Name: "Gringotts Bank", Website: "https://gringotts.test", Industry: "Banking", SystemModstamp: now.Add(-60 * time.Hour)})
 	f.AddContact(salesforce.RawContact{ID: "003FIXTURE01", FirstName: "Hermione", LastName: "Granger", Email: "hermione@ministryofmagic.org", Phone: "555-0199", SystemModstamp: now.Add(-48 * time.Hour)})
-	f.AddContact(salesforce.RawContact{ID: "003FIXTURE02", FirstName: "Minerva", LastName: "McGonagall", Email: "minerva@hogwarts.edu", Phone: "555-0142", SystemModstamp: now.Add(-24 * time.Hour)})
+	f.AddContact(salesforce.RawContact{ID: "003FIXTURE02", FirstName: "Minerva", LastName: "McGonagall", Email: "minerva@hogwarts.edu", Phone: "555-0142", AccountID: "001FIXTURE01", AccountName: "Hogwarts", SystemModstamp: now.Add(-24 * time.Hour)})
+	f.AddContact(salesforce.RawContact{ID: "003FIXTURE03", FirstName: "Griphook", LastName: "Goblin", Email: "griphook@gringotts.test", AccountID: "001FIXTURE02", AccountName: "Gringotts Bank", SystemModstamp: now.Add(-12 * time.Hour)})
 }

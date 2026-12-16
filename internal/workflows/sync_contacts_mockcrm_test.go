@@ -43,7 +43,7 @@ func newFakeCRM(seed ...mockcrm.RawContact) *fakeCRM {
 
 func (f *fakeCRM) CreateContact(_ context.Context, w mockcrm.ContactWrite) (mockcrm.RawContact, error) {
 	f.n++
-	c := mockcrm.RawContact{ID: "new" + string(rune('0'+f.n)), Name: w.Name, Email: w.Email, Phone: w.Phone}
+	c := mockcrm.RawContact{ID: "new" + string(rune('0'+f.n)), Name: w.Name, Email: w.Email, Phone: w.Phone, Company: w.Company, OrganisationID: w.OrganisationID}
 	f.byID[c.ID] = c
 	f.calls = append(f.calls, "create "+c.ID)
 	return c, nil
@@ -54,7 +54,13 @@ func (f *fakeCRM) UpdateContact(_ context.Context, id string, w mockcrm.ContactW
 	if !ok {
 		return mockcrm.RawContact{}, &mockcrm.APIError{Status: http.StatusNotFound, Code: "not_found"}
 	}
-	c.Name, c.Email, c.Phone = w.Name, w.Email, w.Phone // company/notes untouched
+	c.Name, c.Email, c.Phone = w.Name, w.Email, w.Phone // notes untouched
+	if w.Company != "" {
+		c.Company = w.Company
+	}
+	if w.OrganisationID != "" {
+		c.OrganisationID = w.OrganisationID
+	}
 	f.byID[id] = c
 	f.calls = append(f.calls, "update "+id)
 	return c, nil

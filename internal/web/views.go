@@ -112,6 +112,10 @@ type mappingResult struct {
 // sampleFor returns an example raw Mock CRM record for a workflow's mapping preview.
 func sampleFor(workflowID string) string {
 	switch workflowID {
+	case workflows.SalesforceOrganisationsWorkflowID:
+		return sampleMockCRMOrganisationJSON
+	case workflows.MockCRMOrganisationsWorkflowID:
+		return sampleSalesforceAccountJSON
 	case workflows.MockCRMContactsWorkflowID:
 		return sampleSalesforceContactJSON
 	case workflows.LeadsWorkflowID:
@@ -123,6 +127,23 @@ func sampleFor(workflowID string) string {
 	}
 }
 
+const sampleMockCRMOrganisationJSON = `{
+  "id": "o1",
+  "name": "Acme Corp",
+  "website": "https://acme.example.com",
+  "industry": "Manufacturing",
+  "updatedAt": "2026-12-14T08:00:00.000Z"
+}`
+
+const sampleSalesforceAccountJSON = `{
+  "Id": "001Account01",
+  "Name": "Acme Corp",
+  "Website": "https://acme.example.com",
+  "Phone": "555-0100",
+  "Industry": "Manufacturing",
+  "SystemModstamp": "2026-12-14T08:00:00.000+0000"
+}`
+
 const sampleSalesforceContactJSON = `{
   "Id": "003Salesforce01",
   "FirstName": "Ada",
@@ -130,6 +151,7 @@ const sampleSalesforceContactJSON = `{
   "Email": "ada@example.com",
   "Phone": "555-0100",
   "AccountId": "001Account01",
+  "AccountName": "Acme Corp",
   "SystemModstamp": "2026-12-14T08:00:00Z"
 }`
 

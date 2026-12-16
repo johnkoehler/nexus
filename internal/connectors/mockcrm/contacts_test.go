@@ -184,3 +184,43 @@ func TestClient_PingFailsOnBadToken(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestClient_Organisations(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+r.URL.Path+" "+string(body))
+		switch r.Method {
+		case "GET":
+			w.Write([]byte(`[{"id":"o1","name":"Acme"},{"id":"o2","name":"Hogwarts","updatedAt":"2026-12-01T00:00:00.000Z"}]`))
+		case "POST":
+			w.WriteHeader(201)
+			w.Write([]byte(`{"id":"o3"}`))
+		default:
+			w.Write([]byte(`{"id":"o1"}`))
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "t", srv.Client())
+	ctx := context.Background()
+	w := OrganisationWrite{Name: "Acme", Website: "https://acme.test"}
+
+	if o, err := c.CreateOrganisation(ctx, w); err != nil || o.ID != "o3" {
+		t.Fatalf("create: %+v %v", o, err)
+	}
+	if _, err := c.UpdateOrganisation(ctx, "o1", w); err != nil {
+		t.Fatal(err)
+	}
+	if o, ok, err := c.FindOrganisationByName(ctx, "HOGWARTS"); err != nil || !ok || o.ID != "o2" {
+		t.Fatalf("find: %+v %v %v", o, ok, err)
+	}
+	if _, ok, _ := c.FindOrganisationByName(ctx, "Nobody"); ok {
+		t.Fatal("unexpected match")
+	}
+	if all, err := c.PollOrganisations(ctx, time.Time{}); err != nil || len(all) != 2 {
+		t.Fatalf("poll: %+v %v", all, err)
+	}
+	if !strings.HasPrefix(got[0], `POST /api/organisations {"name":"Acme","website":"https://acme.test","phone":"","industry":""}`) || !strings.HasPrefix(got[1], "PATCH /api/organisations/o1 ") {
+		t.Fatalf("requests = %q", got)
+	}
+}

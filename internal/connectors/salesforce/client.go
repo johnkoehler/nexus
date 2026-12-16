@@ -6,6 +6,10 @@ import "net/http"
 
 const apiVersion = "v59.0"
 
+// SourceSystem is the name Salesforce records carry in canonical schemas,
+// run history and idempotency keys.
+const SourceSystem = "salesforce"
+
 // Client is a minimal Salesforce REST API client scoped to what the sync
 // workflow needs (querying Contacts). Auth is a pre-obtained access token;
 // the OAuth flow to get one is out of scope for this skeleton.

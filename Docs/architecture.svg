@@ -16,8 +16,9 @@
   <text x="600" y="492" text-anchor="middle" font-size="12" fill="#475569">nexus.db: cursors · idempotency ledger · xref · runs</text>
 
   <!-- Canonical core -->
-  <rect x="515" y="215" width="170" height="130" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
-  <text x="600" y="243" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Canonical</text>
+  <rect x="515" y="203" width="170" height="154" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="600" y="228" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Canonical</text>
+  <text x="600" y="258" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#14532d">organisation.v1</text>
   <text x="600" y="278" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#14532d">contact.v1</text>
   <text x="600" y="298" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#14532d">lead.v1</text>
   <text x="600" y="318" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace" fill="#14532d">deal.v1</text>
@@ -71,10 +72,12 @@
 
   <!-- Arrow labels: entities moved -->
   <g font-size="12" fill="#0f172a" text-anchor="middle">
-    <text x="262" y="254">contact · lead · deal</text>
-    <text x="262" y="316">contact</text>
-    <text x="937" y="132">contact · lead · deal</text>
-    <text x="937" y="180">contact</text>
+    <text x="262" y="240">organisation · contact</text>
+    <text x="262" y="254">lead · deal</text>
+    <text x="262" y="316">organisation · contact</text>
+    <text x="937" y="118">organisation · contact</text>
+    <text x="937" y="132">lead · deal</text>
+    <text x="937" y="180">organisation · contact</text>
     <text x="937" y="402">contact</text>
   </g>
 

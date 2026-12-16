@@ -52,8 +52,21 @@ func (c *Client) upsert(ctx context.Context, sobject, externalID string, body ma
 }
 
 func (c *Client) UpsertContact(ctx context.Context, raw RawContact) error {
-	return c.upsert(ctx, "Contact", raw.NexusExternalID, map[string]any{
+	body := map[string]any{
 		"FirstName": raw.FirstName, "LastName": raw.LastName, "Email": raw.Email, "Phone": raw.Phone,
+	}
+	switch {
+	case raw.AccountID != "":
+		body["AccountId"] = raw.AccountID
+	case raw.AccountExternalID != "":
+		body["Account"] = map[string]any{externalIDField: raw.AccountExternalID}
+	}
+	return c.upsert(ctx, "Contact", raw.NexusExternalID, body)
+}
+
+func (c *Client) UpsertAccount(ctx context.Context, raw RawAccount) error {
+	return c.upsert(ctx, "Account", raw.NexusExternalID, map[string]any{
+		"Name": raw.Name, "Website": raw.Website, "Phone": raw.Phone, "Industry": raw.Industry,
 	})
 }
 
@@ -81,6 +94,7 @@ func (c *Client) UpsertOpportunity(ctx context.Context, raw RawOpportunity) erro
 type FixtureSink struct {
 	mu            sync.Mutex
 	contacts      store[RawContact]
+	accounts      store[RawAccount]
 	leads         store[RawLead]
 	opportunities store[RawOpportunity]
 }
@@ -109,6 +123,52 @@ func (f *FixtureSink) UpsertOpportunity(_ context.Context, raw RawOpportunity) e
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.opportunities.put("Opportunity", raw.NexusExternalID, raw)
+}
+
+func (f *FixtureSink) UpsertAccount(_ context.Context, raw RawAccount) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if raw.ID == "" {
+		raw.ID = "001NEXUS-" + raw.NexusExternalID
+	}
+	return f.accounts.put("Account", raw.NexusExternalID, raw)
+}
+
+// AddAccount seeds an account that "already exists" in the fixture org.
+func (f *FixtureSink) AddAccount(raw RawAccount) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.accounts.put("Account", raw.ID, raw)
+}
+
+func (f *FixtureSink) PollAccounts(_ context.Context, since time.Time) ([]RawAccount, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []RawAccount
+	for _, a := range f.accounts.all() {
+		if a.SystemModstamp.After(since) {
+			out = append(out, a)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].SystemModstamp.Before(out[j].SystemModstamp) })
+	return out, nil
+}
+
+func (f *FixtureSink) GetAccount(_ context.Context, id string) (RawAccount, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, a := range f.accounts.all() {
+		if a.ID == id {
+			return a, nil
+		}
+	}
+	return RawAccount{}, fmt.Errorf("get salesforce account %s: not found", id)
+}
+
+func (f *FixtureSink) Accounts() []RawAccount {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.accounts.all()
 }
 
 // AddContact seeds a contact that "already exists" in the fixture org, as if

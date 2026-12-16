@@ -15,18 +15,26 @@ import (
 // query response. Mapping into the canonical schema happens in
 // internal/mapping.
 type RawContact struct {
-	ID             string    `json:"Id"`
-	FirstName      string    `json:"FirstName"`
-	LastName       string    `json:"LastName"`
-	Email          string    `json:"Email"`
-	Phone          string    `json:"Phone"`
-	AccountID      string    `json:"AccountId"`
+	ID        string `json:"Id"`
+	FirstName string `json:"FirstName"`
+	LastName  string `json:"LastName"`
+	Email     string `json:"Email"`
+	Phone     string `json:"Phone"`
+	AccountID string `json:"AccountId"`
+	// AccountName is the related Account's Name (SOQL: Account.Name), so a
+	// contact can carry its company without a second query.
+	AccountName    string    `json:"AccountName,omitempty"`
 	SystemModstamp time.Time `json:"SystemModstamp"`
 
 	// NexusExternalID is a custom External ID field on Contact holding the
 	// source system's record ID; it is the upsert key for records Nexus
 	// writes. Omitted when empty so SOQL query results are unaffected.
 	NexusExternalID string `json:"Nexus_External_Id__c,omitempty"`
+
+	// AccountExternalID, when AccountID is empty, links the contact to the
+	// Account holding this Nexus_External_Id__c (a REST relationship
+	// reference), so Nexus never needs the Account's Salesforce Id.
+	AccountExternalID string `json:"AccountExternalId,omitempty"`
 }
 
 // UnmarshalJSON accepts Salesforce's datetime format, "2026-12-09T13:54:50.000+0000"
@@ -37,9 +45,15 @@ func (c *RawContact) UnmarshalJSON(data []byte) error {
 	aux := struct {
 		*plain
 		SystemModstamp string `json:"SystemModstamp"`
+		Account        *struct {
+			Name string `json:"Name"`
+		} `json:"Account"` // SOQL relationship result
 	}{plain: (*plain)(c)}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
+	}
+	if aux.Account != nil {
+		c.AccountName = aux.Account.Name
 	}
 	t, err := parseSalesforceTime(aux.SystemModstamp)
 	if err != nil {
@@ -80,7 +94,7 @@ type queryResponse struct {
 // oldest-first so the caller can advance its cursor incrementally.
 func (c *Client) PollContacts(ctx context.Context, since time.Time) ([]RawContact, error) {
 	soql := fmt.Sprintf(
-		"SELECT Id, FirstName, LastName, Email, Phone, AccountId, SystemModstamp, Nexus_External_Id__c FROM Contact WHERE SystemModstamp > %s ORDER BY SystemModstamp ASC",
+		"SELECT Id, FirstName, LastName, Email, Phone, AccountId, Account.Name, SystemModstamp, Nexus_External_Id__c FROM Contact WHERE SystemModstamp > %s ORDER BY SystemModstamp ASC",
 		soqlDateTime(since),
 	)
 
