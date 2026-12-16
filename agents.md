@@ -89,7 +89,7 @@ nexus/
 
 Use these progressive exercises to explore iPaaS architecture end-to-end:
 
-1. **Cursor Polling (`Mock CRM -> Canonical -> Target`):** Poll `GET /api/contacts?updated_since=...`, map to `contact.v1` (splitting pipe-delimited `notes` into structured entries), persist the new high-water mark cursor only after a batch succeeds.
+1. **Cursor Polling (`Mock CRM -> Canonical -> Target`):** Poll `GET /api/contacts?updated_since=...`, map to `contact.v1` (splitting its single `name` into first/last), persist the new high-water mark cursor only after a batch succeeds.
 2. **Idempotency & Cursor Reset:** Click **Reset Cursor** in Nexus (or trigger `POST /api/admin/reset` in Mock CRM) and verify already-synced records resolve to `SKIPPED_IDEMPOTENT` via `(workflow_id, source_system, source_id, payload_hash)`.
 3. **Referential Dependency Ordering:** Sync `Deals` by resolving or upserting the linked `Contact` first so foreign-key (`contactId`) constraints never fail on out-of-order updates.
 4. **Webhook + Polling Hybrid:** Point Mock CRM's `WEBHOOK_URL` at Nexus (`POST /webhooks/mockcrm`). On `created`/`updated`, fetch the latest record via `GET /api/{resource}/{id}` (thin-event pattern) rather than trusting webhook payload order alone.

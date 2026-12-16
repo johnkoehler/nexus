@@ -13,8 +13,8 @@ import (
 )
 
 // FromMockCRMContact maps a raw Mock CRM Contact into the canonical schema.
-// Mock CRM quirks handled here: a single `name` string, and notes stored as
-// "<timestamp>|<text>" strings.
+// Mock CRM quirks handled here: a single `name` string. Its notes
+// and lastContactedAt are CRM-only and are not part of contact.v1.
 func FromMockCRMContact(raw mockcrm.RawContact) (schemas.Contact, error) {
 	first, last := splitName(raw.Name)
 
@@ -22,20 +22,6 @@ func FromMockCRMContact(raw mockcrm.RawContact) (schemas.Contact, error) {
 	if err != nil {
 		return schemas.Contact{}, fmt.Errorf("map mockcrm contact %s: %w", raw.ID, err)
 	}
-	lastContacted, err := parseTime("lastContactedAt", raw.LastContactedAt)
-	if err != nil {
-		return schemas.Contact{}, fmt.Errorf("map mockcrm contact %s: %w", raw.ID, err)
-	}
-
-	var notes []schemas.Note
-	for _, n := range raw.Notes {
-		note, err := parseNote(n)
-		if err != nil {
-			return schemas.Contact{}, fmt.Errorf("map mockcrm contact %s: %w", raw.ID, err)
-		}
-		notes = append(notes, note)
-	}
-
 	c := schemas.Contact{
 		Schema:          schemas.ContactSchemaV1,
 		SourceSystem:    mockcrm.SourceSystem,
@@ -45,8 +31,6 @@ func FromMockCRMContact(raw mockcrm.RawContact) (schemas.Contact, error) {
 		Email:           strings.TrimSpace(raw.Email),
 		Phone:           raw.Phone,
 		Company:         raw.Company,
-		Notes:           notes,
-		LastContactedAt: lastContacted,
 		SourceUpdatedAt: updatedAt,
 	}
 	if err := c.Validate(); err != nil {
@@ -64,19 +48,6 @@ func splitName(name string) (first, last string) {
 		return "", name
 	}
 	return strings.TrimSpace(name[:i]), name[i+1:]
-}
-
-// parseNote splits on the FIRST "|" only: the text itself may contain pipes.
-func parseNote(s string) (schemas.Note, error) {
-	ts, text, ok := strings.Cut(s, "|")
-	if !ok {
-		return schemas.Note{}, fmt.Errorf("note %q: missing \"|\" separator", s)
-	}
-	at, err := time.Parse(time.RFC3339Nano, ts)
-	if err != nil {
-		return schemas.Note{}, fmt.Errorf("note %q: bad timestamp: %w", s, err)
-	}
-	return schemas.Note{At: at.UTC(), Text: text}, nil
 }
 
 // parseTime parses an optional RFC3339 timestamp; "" is the zero time.

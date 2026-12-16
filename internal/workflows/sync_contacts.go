@@ -57,7 +57,7 @@ type CustomerSink interface {
 // (shown in the UI) and the call that writes it.
 type contactTarget func(c schemas.Contact) (target any, push func(ctx context.Context) error)
 
-// contactsPipeline is the Mock CRM contact poll -> crm.contact.v1 -> target
+// contactsPipeline is the Mock CRM contact poll -> contact.v1 -> target
 // pipeline shared by every contact workflow; they differ only in identity,
 // cursor and target.
 func contactsPipeline(d Deps, id, cursorKey string, src ContactSource, to contactTarget) *pipeline[mockcrm.RawContact] {

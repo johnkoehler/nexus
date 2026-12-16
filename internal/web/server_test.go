@@ -167,7 +167,7 @@ func TestServer_WorkflowPages(t *testing.T) {
 		wantBody   string
 	}{
 		{"/workflows", http.StatusOK, "salesforce/sync_contacts"},
-		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "crm.contact.v1"},
+		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "contact.v1"},
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "idempotency check"},
 		{"/workflows/nope", http.StatusNotFound, "Workflow not found"},
 	}

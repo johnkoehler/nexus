@@ -11,14 +11,11 @@ import (
 
 const ContactSchemaV1 = "contact.v1"
 
-// Note is one timestamped free-text note on a contact.
-type Note struct {
-	At   time.Time
-	Text string
-}
-
-// Contact is the canonical representation of a CRM contact, independent of
-// which source or destination system it came from or is going to.
+// Contact is the canonical representation of a person we hold contact details
+// for, independent of which source or destination system it came from or is
+// going to. It carries only what systems agree on and workflows act on:
+// identity, name, email, phone and company. CRM-only data such as notes and
+// last-contacted time belongs to a future note.v1 / activity.v1 schema, not here.
 type Contact struct {
 	Schema string
 
@@ -32,9 +29,6 @@ type Contact struct {
 	Email     string
 	Phone     string
 	Company   string
-
-	Notes           []Note
-	LastContactedAt time.Time
 
 	// SourceUpdatedAt is the source system's last-modified timestamp. It
 	// drives cursor advancement but is deliberately excluded from the

@@ -3,8 +3,8 @@ package mapping
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"testing"
-	"time"
 
 	"nexus/internal/connectors/mockcrm"
 )
@@ -40,33 +40,41 @@ func TestFromMockCRMContact_Fixture(t *testing.T) {
 		if got.SourceSystem != "mockcrm" || got.ExternalID != "c1" || got.Company != "Acme Corp" {
 			t.Errorf("unexpected: %+v", got)
 		}
-		if len(got.Notes) != 1 || got.Notes[0].Text != "Prefers email over calls." ||
-			!got.Notes[0].At.Equal(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)) {
-			t.Errorf("notes = %+v", got.Notes)
-		}
-		if got.LastContactedAt.IsZero() || got.SourceUpdatedAt.IsZero() {
-			t.Errorf("timestamps not parsed: %+v", got)
+		if got.SourceUpdatedAt.IsZero() {
+			t.Errorf("timestamp not parsed: %+v", got)
 		}
 	})
 
-	t.Run("no phone, no notes, never contacted", func(t *testing.T) {
+	t.Run("no phone", func(t *testing.T) {
 		got, err := FromMockCRMContact(fx["c4"])
 		if err != nil {
 			t.Fatalf("err = %v", err)
 		}
-		if got.Phone != "" || len(got.Notes) != 0 || !got.LastContactedAt.IsZero() {
+		if got.Phone != "" {
 			t.Errorf("unexpected: %+v", got)
 		}
 	})
 
-	t.Run("malformed note fails mapping", func(t *testing.T) {
-		if _, err := FromMockCRMContact(fx["c9"]); err == nil {
-			t.Fatalf("err = nil, want a bad-note error")
+	// Notes and last-contacted are CRM-only: they don't affect the canonical
+	// contact, so a malformed note no longer fails mapping and touching a note
+	// doesn't change the idempotency fingerprint (no pointless re-sync).
+	t.Run("CRM-only fields don't reach the canonical contact", func(t *testing.T) {
+		got, err := FromMockCRMContact(fx["c9"])
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		edited := fx["c1"]
+		a, _ := FromMockCRMContact(edited)
+		edited.Notes = append(edited.Notes, "2026-12-15T10:00:00.000Z|a brand new note")
+		edited.LastContactedAt = "2026-12-15T10:00:00.000Z"
+		b, _ := FromMockCRMContact(edited)
+		if !reflect.DeepEqual(a.Fingerprint(), b.Fingerprint()) || got.LastName != "Cher" {
+			t.Errorf("fingerprints differ after a notes-only edit:\n%+v\n%+v", a.Fingerprint(), b.Fingerprint())
 		}
 	})
 }
 
-func TestSplitNameAndNotes(t *testing.T) {
+func TestSplitName(t *testing.T) {
 	tests := []struct{ in, first, last string }{
 		{"Priya Raman", "Priya", "Raman"},
 		{"Mary Jane Watson", "Mary Jane", "Watson"},
@@ -77,11 +85,6 @@ func TestSplitNameAndNotes(t *testing.T) {
 		if f, l := splitName(tt.in); f != tt.first || l != tt.last {
 			t.Errorf("splitName(%q) = %q, %q; want %q, %q", tt.in, f, l, tt.first, tt.last)
 		}
-	}
-
-	n, err := parseNote("2026-12-08T10:00:00.000Z|call | then email")
-	if err != nil || n.Text != "call | then email" {
-		t.Errorf("parseNote kept pipes wrong: %+v, %v", n, err)
 	}
 }
 
