@@ -88,6 +88,20 @@ hand-written twin.
 steps (ensure Account/Contact first), origin/echo suppression via xref, and
 fan-out. They map onto the open questions below.
 
+## Persistence and loading (step 3)
+
+- `flows` table (in `platform.OpenDB`'s schema): `id`, JSON `definition`,
+  `updated_at`. It is configuration, so `DBResetter` does not clear it.
+- `Store.Save` accepts invalid flows (drafts); validation gates *running*.
+  No version history yet (still an open question).
+- `workflows.LoadComposed` compiles valid flows at startup; drafts and ids
+  that collide with hand-written workflows are logged and skipped, never fatal.
+  Flows are loaded once at startup, so edits need a restart until step 5.
+- `main.go` seeds `blocks.SampleContactsFlow()` into an empty store with
+  auto-poll **off**: composed flows lack echo suppression, so unattended
+  they would write contacts created from Salesforce back to it as duplicates.
+  Run it with *Poll Now*.
+
 ## Design rules
 
 1. **Compose, don't reimplement.** Compiled flows must run through the same
@@ -131,7 +145,7 @@ fan-out. They map onto the open questions below.
    upsert target; compile the flow equivalent to `salesforce/sync_contacts`;
    prove with a test that it yields identical run records to the hand-written
    one against fixtures.
-3. **Persist + run.** `store.go`, plus loading compiled flows into the
+3. **Persist + run. (DONE)** `store.go`, plus loading compiled flows into the
    existing runner alongside hand-written workflows (UI shows both).
 4. **Read-only canvas.** Render a flow (and the hand-written workflows
    converted via `Describe()`) as boxes and arrows with inline SVG.

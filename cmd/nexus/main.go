@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"nexus/internal/composer"
+	"nexus/internal/composer/blocks"
 	"nexus/internal/connectors/mockcrm"
 	"nexus/internal/connectors/salesforce"
 	"nexus/internal/connectors/sapling"
@@ -113,6 +116,16 @@ func main() {
 
 	autoPoll := platform.NewSQLiteAutoPollStore(db, cfg.AutoPoll)
 
+	// Composed workflows (experiment): flows saved in nexus.db, built from
+	// registered blocks. An empty store gets one sample flow, set to manual
+	// polling because composed flows have no echo suppression yet.
+	composed, err := loadComposed(ctx, logger, db, crmClient, sink, autoPoll, deps, all)
+	if err != nil {
+		logger.Error("failed to load composed workflows", "error", err)
+		os.Exit(1)
+	}
+	all = append(all, composed...)
+
 	offline := func(context.Context) error { return nil }
 	sfPing, erpPing := offline, offline
 	if sfClient, ok := sink.(*salesforce.Client); ok {
@@ -173,4 +186,40 @@ func seedFixtureContacts(f *salesforce.FixtureSink) {
 	f.AddContact(salesforce.RawContact{ID: "003FIXTURE01", FirstName: "Hermione", LastName: "Granger", Email: "hermione@ministryofmagic.org", Phone: "555-0199", SystemModstamp: now.Add(-48 * time.Hour)})
 	f.AddContact(salesforce.RawContact{ID: "003FIXTURE02", FirstName: "Minerva", LastName: "McGonagall", Email: "minerva@hogwarts.edu", Phone: "555-0142", AccountID: "001FIXTURE01", AccountName: "Hogwarts", SystemModstamp: now.Add(-24 * time.Hour)})
 	f.AddContact(salesforce.RawContact{ID: "003FIXTURE03", FirstName: "Griphook", LastName: "Goblin", Email: "griphook@gringotts.test", AccountID: "001FIXTURE02", AccountName: "Gringotts Bank", SystemModstamp: now.Add(-12 * time.Hour)})
+}
+
+// loadComposed registers the composer's blocks, seeds the sample flow into an
+// empty store, and compiles the stored flows. Invalid flows are logged and
+// skipped so a draft never blocks startup.
+func loadComposed(ctx context.Context, logger *slog.Logger, db *sql.DB, crm blocks.ContactPoller, sf blocks.ContactUpserter, autoPoll platform.AutoPollStore, deps workflows.Deps, existing []workflows.Workflow) ([]workflows.Workflow, error) {
+	reg := composer.NewRegistry()
+	if err := blocks.Register(reg, crm, sf); err != nil {
+		return nil, err
+	}
+	store := composer.NewSQLiteStore(db, platform.RealClock{})
+
+	flows, err := store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(flows) == 0 {
+		sample := blocks.SampleContactsFlow()
+		if err := store.Save(ctx, sample); err != nil {
+			return nil, err
+		}
+		if err := autoPoll.Set(ctx, sample.ID, false); err != nil {
+			return nil, err
+		}
+		logger.Info("seeded sample composed flow (auto-poll off)", "flow", sample.ID)
+	}
+
+	taken := make([]string, len(existing))
+	for i, w := range existing {
+		taken[i] = w.ID()
+	}
+	loaded, skipped, err := workflows.LoadComposed(ctx, store, reg, deps, taken)
+	for _, s := range skipped {
+		logger.Warn("skipping composed flow", "flow", s.ID, "error", s.Err)
+	}
+	return loaded, err
 }

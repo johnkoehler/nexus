@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,30 +20,16 @@ import (
 // salesforceContactsFlow is salesforce/sync_contacts expressed as data
 // (minus its prepare/echo steps, which composed flows don't support yet).
 func salesforceContactsFlow() composer.Flow {
-	return composer.Flow{
-		ID: "composed/sync_contacts",
-		Nodes: []composer.Node{
-			{ID: "src", Block: "mockcrm.contacts.source"},
-			{ID: "m1", Block: "mockcrm.contact.to_canonical"},
-			{ID: "m2", Block: "salesforce.contact.from_canonical"},
-			{ID: "dst", Block: "salesforce.contact.target"},
-		},
-		Edges: []composer.Edge{{From: "src", To: "m1"}, {From: "m1", To: "m2"}, {From: "m2", To: "dst"}},
-	}
+	f := blocks.SampleContactsFlow()
+	f.ID = "composed/sync_contacts"
+	return f
 }
 
 func newComposed(t *testing.T, source *fakeSource, sink *fakeSink) (*ComposedWorkflow, platform.CursorStore, *runs.MemoryStore) {
 	t.Helper()
 	reg := composer.NewRegistry()
-	for _, b := range []composer.Block{
-		blocks.MockCRMContactsSource{Client: source},
-		blocks.MockCRMContactToCanonical{},
-		blocks.SalesforceContactFromCanonical{},
-		blocks.SalesforceContactTarget{Client: sink},
-	} {
-		if err := reg.Register(b); err != nil {
-			t.Fatal(err)
-		}
+	if err := blocks.Register(reg, source, sink); err != nil {
+		t.Fatal(err)
 	}
 	cursors, store := platform.NewMemoryCursorStore(), runs.NewMemoryStore()
 	w, err := Compose(Deps{
@@ -165,5 +152,40 @@ func TestCompose_RejectsInvalidFlow(t *testing.T) {
 	reg := composer.NewRegistry()
 	if _, err := Compose(Deps{}, salesforceContactsFlow(), reg); err == nil {
 		t.Fatal("expected a validation error for unregistered blocks")
+	}
+}
+
+func TestLoadComposed(t *testing.T) {
+	ctx := context.Background()
+	db, err := platform.OpenDB(filepath.Join(t.TempDir(), "nexus.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := composer.NewSQLiteStore(db, platform.RealClock{})
+	reg := composer.NewRegistry()
+	if err := blocks.Register(reg, &fakeSource{}, &fakeSink{}); err != nil {
+		t.Fatal(err)
+	}
+
+	good := blocks.SampleContactsFlow()
+	clash := blocks.SampleContactsFlow()
+	clash.ID = SalesforceContactsWorkflowID
+	draft := composer.Flow{ID: "composed/draft", Nodes: []composer.Node{{ID: "s", Block: "mockcrm.contacts.source"}}}
+	for _, f := range []composer.Flow{good, clash, draft} {
+		if err := store.Save(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	loaded, skipped, err := LoadComposed(ctx, store, reg, Deps{}, []string{SalesforceContactsWorkflowID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded) != 1 || loaded[0].ID() != good.ID {
+		t.Fatalf("loaded = %v, want only %s", loaded, good.ID)
+	}
+	if len(skipped) != 2 {
+		t.Fatalf("skipped = %+v, want the id clash and the draft", skipped)
 	}
 }
