@@ -112,9 +112,10 @@ fan-out. They map onto the open questions below.
 - `internal/web/canvas.go` lays the graph out in Go and the `canvas` template
   emits inline SVG, so there is no JS yet. Chains of up to 3 nodes are one row;
   longer ones wrap into a serpentine (rows alternate direction, joined by short
-  vertical edges) so the drawing fills the page. Routes: `GET /canvas` and
-  `GET /canvas/{id}` show one workflow at a time, large, with a workflow list
-  on the left to switch; each workflow page also embeds its canvas.
+  vertical edges) so the drawing fills the page. The diagram is a *view* of the
+  Workflows page, not a separate screen: `GET /workflows[/{id}]` shows one
+  workflow at a time with the list on the left and Diagram / Details tabs
+  (`?view=diagram|details`, default diagram). `/canvas[/{id}]` redirects there.
 - Step 5 will need real interaction (drag, connect). Keep layout/validation in
   Go and add at most one embedded vanilla JS file.
 

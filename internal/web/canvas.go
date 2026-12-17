@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
 	"nexus/internal/workflows"
@@ -164,59 +165,16 @@ func wrap(s string, width, maxRows int) []string {
 	return lines
 }
 
-// canvasPageView is the canvas screen: a list of workflows to pick from and
-// the one selected, drawn large.
-type canvasPageView struct {
-	Items    []canvasItem
-	Selected *canvasSelected // nil when there are no workflows
-}
-
-type canvasItem struct {
-	ID, Source, Target string
-	Composed           bool
-	Active             bool
-}
-
-type canvasSelected struct {
-	ID, Schema string
-	Def        workflows.Definition
-	Composed   bool
-	Canvas     canvasView
-}
-
 func (s *Server) canvasFor(wf workflows.Workflow) canvasView {
 	return layoutGraph(wf.ID(), workflows.GraphOf(wf))
 }
 
-// handleCanvas shows one workflow at a time: /canvas/{id}, or the first
-// registered workflow at /canvas.
-func (s *Server) handleCanvas(w http.ResponseWriter, r *http.Request) {
-	var sel workflows.Workflow
+// handleCanvasRedirect keeps old /canvas links working: the diagram is now a
+// view of the Workflows page.
+func (s *Server) handleCanvasRedirect(w http.ResponseWriter, r *http.Request) {
+	target := "/workflows"
 	if id := r.PathValue("id"); id != "" {
-		wf, ok := s.workflow(id)
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		sel = wf
-	} else if all := s.allWorkflows(); len(all) > 0 {
-		sel = all[0]
+		target += "/" + url.PathEscape(id)
 	}
-
-	var view canvasPageView
-	for _, wf := range s.allWorkflows() {
-		def := wf.Describe()
-		_, composed := wf.(workflows.Grapher)
-		view.Items = append(view.Items, canvasItem{
-			ID: wf.ID(), Source: def.Source.System, Target: def.Target.System,
-			Composed: composed, Active: sel != nil && wf.ID() == sel.ID(),
-		})
-	}
-	if sel != nil {
-		_, composed := sel.(workflows.Grapher)
-		view.Selected = &canvasSelected{
-			ID: sel.ID(), Schema: sel.Schema(), Def: sel.Describe(), Composed: composed, Canvas: s.canvasFor(sel),
-		}
-	}
-	s.render(w, "canvas.html", view)
+	http.Redirect(w, r, target+"?view=diagram", http.StatusMovedPermanently)
 }

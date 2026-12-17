@@ -89,8 +89,8 @@ func TestComposer_EditorLifecycle(t *testing.T) {
 	if code, body := do(t, "GET", ts.URL+"/workflows", "", ""); code != 200 || !strings.Contains(body, "composed/sync_contacts") {
 		t.Fatalf("live flow missing from /workflows (%d)", code)
 	}
-	if code, body := do(t, "GET", ts.URL+"/canvas/composed%2Fsync_contacts", "", ""); code != 200 || !strings.Contains(body, "canvas-mapper") {
-		t.Fatalf("live flow missing from /canvas (%d)", code)
+	if code, body := do(t, "GET", ts.URL+"/workflows/composed%2Fsync_contacts", "", ""); code != 200 || !strings.Contains(body, "canvas-mapper") {
+		t.Fatalf("live flow missing from the diagram (%d)", code)
 	}
 	if code, body := do(t, "GET", ts.URL+"/composer/composed%2Fsync_contacts", "", ""); code != 200 || !strings.Contains(body, "Poll Now") {
 		t.Fatalf("editor for a live flow should offer Poll Now (%d)", code)

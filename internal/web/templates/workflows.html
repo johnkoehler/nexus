@@ -6,22 +6,102 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="canvas-body">
   {{template "header"}}
-  <main>
-    <h1>Workflows</h1>
-    <table>
-      <tr><th>Workflow</th><th>Description</th><th>Flow</th><th>Schema</th><th>Depends on</th></tr>
-      {{range .Workflows}}
-      <tr>
-        <td><a href="/workflows/{{.ID | pathEscape}}">{{.ID}}</a></td>
-        <td>{{.Description}}</td>
-        <td>{{.Source}} &rarr; {{.Target}}</td>
-        <td><code>{{.Schema}}</code></td>
-        <td>{{range .DependsOn}}<a href="/workflows/{{. | pathEscape}}">{{.}}</a> {{else}}&mdash;{{end}}</td>
-      </tr>
+  <div class="canvas-page">
+    <aside class="canvas-list" aria-label="Workflows">
+      <h2>Workflows</h2>
+      {{range .Items}}
+      <a class="canvas-item{{if .Active}} active{{end}}" href="/workflows/{{.ID | pathEscape}}?view={{$.View}}"{{if .Active}} aria-current="page"{{end}}>
+        <span class="canvas-item-id">{{.ID}}</span>
+        <span class="canvas-item-flow">{{.Source}} &rarr; {{.Target}}{{if .Composed}} <span class="chip">composed</span>{{end}}</span>
+      </a>
       {{end}}
-    </table>
-  </main>
+    </aside>
+
+    <section class="canvas-stage">
+      {{if .NotFound}}
+      <h1>Workflow not found</h1>
+      <p>Pick one from the list.</p>
+      {{else if .Selected}}
+      {{with .Selected}}
+      <div class="canvas-head">
+        <div>
+          <h1>{{.ID}}</h1>
+          <p>{{.Def.Description}}</p>
+        </div>
+        {{if .Composed}}<a class="button-link" href="/composer/{{.ID | pathEscape}}">Edit in Composer &rarr;</a>{{end}}
+      </div>
+      <nav class="tabs" aria-label="View">
+        <a class="tab{{if eq $.View "diagram"}} active{{end}}" href="/workflows/{{.ID | pathEscape}}?view=diagram"{{if eq $.View "diagram"}} aria-current="page"{{end}}>Diagram</a>
+        <a class="tab{{if eq $.View "details"}} active{{end}}" href="/workflows/{{.ID | pathEscape}}?view=details"{{if eq $.View "details"}} aria-current="page"{{end}}>Details</a>
+      </nav>
+
+      {{if eq $.View "diagram"}}
+      <div class="canvas-area">{{template "canvas" .Canvas}}</div>
+      <div class="canvas-legend">
+        <span><i class="swatch sw-source"></i>Source</span>
+        <span><i class="swatch sw-mapper"></i>Mapper</span>
+        <span><i class="swatch sw-guard"></i>Guard / step</span>
+        <span><i class="swatch sw-target"></i>Target</span>
+        <span class="canvas-meta">Schema <code>{{.Schema}}</code>{{if not .Composed}} &middot; approximated from the workflow description{{end}}</span>
+      </div>
+      {{else}}
+      <div class="details-pane">
+        <h2>Definition</h2>
+        <table>
+          <tr><th>Source</th><td>{{.Def.Source.System}} &mdash; <code>{{.Def.Source.Operation}}</code></td></tr>
+          <tr><th>Target</th><td>{{.Def.Target.System}} &mdash; {{.Def.Target.Operation}}</td></tr>
+          <tr><th>Canonical schema</th><td><code>{{.Schema}}</code></td></tr>
+          <tr><th>Cursor key</th><td><code>{{.CursorKey}}</code></td></tr>
+          <tr><th>Depends on</th><td>{{range .Def.DependsOn}}<a href="/workflows/{{. | pathEscape}}?view=details">{{.}}</a> {{else}}&mdash;{{end}}</td></tr>
+        </table>
+
+        <h2>Steps</h2>
+        <ol>
+          {{range .Def.Steps}}
+          <li><strong>{{.Name}}</strong> &mdash; {{.Detail}}</li>
+          {{end}}
+        </ol>
+
+        {{if .Def.Notes}}
+        <h2>Notes</h2>
+        <ul>{{range .Def.Notes}}<li>{{.}}</li>{{end}}</ul>
+        {{end}}
+
+        <h2>State</h2>
+        <p>Cursor (updated_since): {{formatTime .Cursor}}</p>
+        <p>Auto-poll: <strong>{{if .AutoPoll}}On{{else}}Off{{end}}</strong>
+          <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/auto-poll">
+            <input type="hidden" name="enabled" value="{{if .AutoPoll}}false{{else}}true{{end}}">
+            <input type="hidden" name="next" value="/workflows/{{.ID | pathEscape}}?view=details">
+            <button type="submit">Turn {{if .AutoPoll}}off{{else}}on{{end}}</button>
+          </form>
+        </p>
+        <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/poll"><button type="submit">Poll Now</button></form>
+        <form class="inline" method="post" action="/workflows/{{.ID | pathEscape}}/reset-cursor"><button type="submit">Reset Cursor</button></form>
+
+        <h3>Recent runs</h3>
+        <table>
+          <tr><th>External ID</th><th>Status</th><th>Created</th><th></th></tr>
+          {{range .Runs}}
+          <tr>
+            <td>{{.ExternalID}}</td>
+            <td><span class="{{statusClass .Status}}">{{.Status}}</span></td>
+            <td>{{formatTime .CreatedAt}}</td>
+            <td><a href="/runs/{{.ID}}">view</a></td>
+          </tr>
+          {{else}}
+          <tr><td colspan="4">No runs yet.</td></tr>
+          {{end}}
+        </table>
+      </div>
+      {{end}}
+      {{end}}
+      {{else}}
+      <p>No workflows registered.</p>
+      {{end}}
+    </section>
+  </div>
 </body>
 </html>

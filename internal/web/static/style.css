@@ -270,3 +270,12 @@ button.danger { color: #b91c1c; }
 /* Form controls follow the page's light palette even in a dark-mode browser. */
 .ed-toolbar input, .ed-right input, .ed-right textarea { background: #fff; color: var(--fg); }
 .ed-palette-item { color: var(--fg); }
+
+/* View switcher: server-rendered tabs (real links, so the view is in the URL). */
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin: 0 0 1rem; }
+.tab { padding: 0.5rem 1rem; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: #4b5563; text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+.tab:hover { color: var(--fg); background: #f3f4f6; }
+.tab.active { color: var(--accent); background: var(--bg); border-color: var(--border); box-shadow: inset 0 2px 0 var(--accent); }
+.details-pane { flex: 1; min-height: 0; overflow-y: auto; max-width: 1100px; }
+.details-pane h2 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; }
+.details-pane h2:first-child { margin-top: 0.25rem; }

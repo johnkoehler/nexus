@@ -36,7 +36,7 @@
         {{if .ActiveID}}
         {{if .Live}}
         <form class="inline" method="post" action="/workflows/{{.ActiveID | pathEscape}}/poll"><button type="submit">Poll Now</button></form>
-        <a class="button-link" href="/canvas/{{.ActiveID | pathEscape}}">Canvas view</a>
+        <a class="button-link" href="/workflows/{{.ActiveID | pathEscape}}">Open workflow</a>
         {{end}}
         <button id="delete" type="button" class="danger">Delete</button>
         {{end}}

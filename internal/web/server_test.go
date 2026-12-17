@@ -170,11 +170,16 @@ func TestServer_WorkflowPages(t *testing.T) {
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "contact.v1"},
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "idempotency check"},
 		{"/workflows/nope", http.StatusNotFound, "Workflow not found"},
+		// Diagram is the default view; Details is a tab, not a different page.
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, `class="canvas"`},
-		{"/canvas", http.StatusOK, "salesforce/sync_contacts"},
-		{"/canvas/salesforce%2Fsync_contacts", http.StatusOK, `aria-current="page"`},
-		{"/canvas/nope", http.StatusNotFound, "not found"},
+		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, `aria-current="page"`},
+		{"/workflows/salesforce%2Fsync_contacts?view=details", http.StatusOK, "Recent runs"},
+		{"/workflows/salesforce%2Fsync_contacts?view=details", http.StatusOK, "Cursor key"},
+		{"/workflows", http.StatusOK, "canvas-target"},
+		// Old canvas links redirect to the diagram view.
 		{"/canvas", http.StatusOK, "canvas-target"},
+		{"/canvas/salesforce%2Fsync_contacts", http.StatusOK, "idempotency check"},
+		{"/canvas/nope", http.StatusNotFound, "Workflow not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path+"/"+tt.wantBody, func(t *testing.T) {
@@ -211,7 +216,7 @@ func TestServer_ToggleAutoPoll(t *testing.T) {
 		t.Fatalf("status=%d location=%q, want 303 to /workflows/salesforce%%2Fsync_contacts", resp.StatusCode, resp.Header.Get("Location"))
 	}
 
-	page, err := http.Get(ts.URL + "/workflows/salesforce%2Fsync_contacts")
+	page, err := http.Get(ts.URL + "/workflows/salesforce%2Fsync_contacts?view=details")
 	if err != nil {
 		t.Fatal(err)
 	}

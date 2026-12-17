@@ -44,29 +44,32 @@ type workflowView struct {
 	AutoPoll bool
 }
 
-type workflowDetailView struct {
-	ID        string
-	Schema    string
-	CursorKey string
-	Cursor    time.Time
-	AutoPoll  bool
-	Def       workflows.Definition
-	Runs      []runs.Record
-	Canvas    canvasView
-	NotFound  bool
+// workflowsPageView is the Workflows screen: a list of workflows to pick
+// from, and the selected one shown either as a diagram or as details.
+type workflowsPageView struct {
+	Items    []workflowItem
+	Selected *workflowSelected // nil when nothing is registered, or NotFound
+	View     string            // "diagram" or "details"
+	NotFound bool
 }
 
-type workflowsListView struct {
-	Workflows []workflowListItem
+// workflowItem is one row of the left-hand list.
+type workflowItem struct {
+	ID, Source, Target string
+	Composed           bool
+	Active             bool
 }
 
-type workflowListItem struct {
-	ID          string
-	Schema      string
-	Description string
-	Source      string
-	Target      string
-	DependsOn   []string
+type workflowSelected struct {
+	ID, Schema, CursorKey string
+	Def                   workflows.Definition
+	Composed              bool
+	Canvas                canvasView
+
+	// Details view only.
+	Cursor   time.Time
+	AutoPoll bool
+	Runs     []runs.Record
 }
 
 type checkView struct {
