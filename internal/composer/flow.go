@@ -19,6 +19,10 @@ type Node struct {
 	ID     string            `json:"id"`
 	Block  string            `json:"block"` // Spec.Name in the registry
 	Config map[string]string `json:"config,omitempty"`
+	// X and Y are the node's canvas position. Presentation only: never
+	// validated and never affect execution.
+	X int `json:"x,omitempty"`
+	Y int `json:"y,omitempty"`
 }
 
 // Edge connects the output of From to the input of To (node ids).

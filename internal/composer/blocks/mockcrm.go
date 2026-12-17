@@ -30,7 +30,7 @@ type ContactPoller interface {
 type MockCRMContactsSource struct{ Client ContactPoller }
 
 func (MockCRMContactsSource) Spec() composer.Spec {
-	return composer.Spec{Name: "mockcrm.contacts.source", Kind: composer.KindSource, System: connector.SourceSystem, Out: MockCRMContact}
+	return composer.Spec{Name: "mockcrm.contacts.source", Kind: composer.KindSource, System: connector.SourceSystem, Out: MockCRMContact, Sample: sampleContact}
 }
 
 func (s MockCRMContactsSource) Poll(ctx context.Context, since time.Time) ([]composer.Envelope, error) {
@@ -102,3 +102,13 @@ func encode(id string, updatedAt time.Time, v any) (composer.Envelope, error) {
 	}
 	return composer.Envelope{ID: id, UpdatedAt: updatedAt, Payload: payload}, nil
 }
+
+const sampleContact = `{
+  "id": "c1",
+  "name": "Ada Lovelace",
+  "email": "ada@example.com",
+  "phone": "555-0100",
+  "company": "Analytical Engines Ltd",
+  "notes": [],
+  "updatedAt": "2026-12-14T08:00:00.000Z"
+}`

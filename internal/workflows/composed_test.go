@@ -28,7 +28,7 @@ func salesforceContactsFlow() composer.Flow {
 func newComposed(t *testing.T, source *fakeSource, sink *fakeSink) (*ComposedWorkflow, platform.CursorStore, *runs.MemoryStore) {
 	t.Helper()
 	reg := composer.NewRegistry()
-	if err := blocks.Register(reg, source, sink); err != nil {
+	if err := blocks.Register(reg, source, sink, nil); err != nil {
 		t.Fatal(err)
 	}
 	cursors, store := platform.NewMemoryCursorStore(), runs.NewMemoryStore()
@@ -155,18 +155,24 @@ func TestCompose_RejectsInvalidFlow(t *testing.T) {
 	}
 }
 
-func TestLoadComposed(t *testing.T) {
-	ctx := context.Background()
+func newSet(t *testing.T, onCreate func(context.Context, string) error) (*ComposedSet, *composer.SQLiteStore) {
+	t.Helper()
 	db, err := platform.OpenDB(filepath.Join(t.TempDir(), "nexus.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	store := composer.NewSQLiteStore(db, platform.RealClock{})
 	reg := composer.NewRegistry()
-	if err := blocks.Register(reg, &fakeSource{}, &fakeSink{}); err != nil {
+	if err := blocks.Register(reg, &fakeSource{}, &fakeSink{}, nil); err != nil {
 		t.Fatal(err)
 	}
+	return NewComposedSet(Deps{}, store, reg, []string{SalesforceContactsWorkflowID}, onCreate), store
+}
+
+func TestComposedSet_Load(t *testing.T) {
+	ctx := context.Background()
+	set, store := newSet(t, nil)
 
 	good := blocks.SampleContactsFlow()
 	clash := blocks.SampleContactsFlow()
@@ -178,15 +184,79 @@ func TestLoadComposed(t *testing.T) {
 		}
 	}
 
-	loaded, skipped, err := LoadComposed(ctx, store, reg, Deps{}, []string{SalesforceContactsWorkflowID})
+	skipped, err := set.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded) != 1 || loaded[0].ID() != good.ID {
-		t.Fatalf("loaded = %v, want only %s", loaded, good.ID)
+	if got := set.Workflows(); len(got) != 1 || got[0].ID() != good.ID {
+		t.Fatalf("live = %v, want only %s", got, good.ID)
 	}
 	if len(skipped) != 2 {
 		t.Fatalf("skipped = %+v, want the id clash and the draft", skipped)
+	}
+}
+
+func TestComposedSet_SaveSwapsLiveWorkflow(t *testing.T) {
+	ctx := context.Background()
+	var created []string
+	set, store := newSet(t, func(_ context.Context, id string) error { created = append(created, id); return nil })
+
+	f := blocks.SampleContactsFlow()
+	res, err := set.Save(ctx, f)
+	if err != nil || !res.Live || len(res.Problems) != 0 {
+		t.Fatalf("Save valid = %+v, %v", res, err)
+	}
+	if !set.IsLive(f.ID) || len(created) != 1 || created[0] != f.ID {
+		t.Fatalf("live=%v created=%v", set.IsLive(f.ID), created)
+	}
+
+	// Saving again is an update, not a creation.
+	if _, err := set.Save(ctx, f); err != nil || len(created) != 1 {
+		t.Fatalf("second save: err=%v created=%v", err, created)
+	}
+
+	// Breaking the flow keeps it as a draft but takes it off the air.
+	broken := f
+	broken.Edges = broken.Edges[:1]
+	res, err = set.Save(ctx, broken)
+	if err != nil || res.Live || !res.Saved || len(res.Problems) == 0 {
+		t.Fatalf("Save broken = %+v, %v", res, err)
+	}
+	if set.IsLive(f.ID) {
+		t.Error("an invalid flow must not stay live")
+	}
+	if _, ok, _ := store.Get(ctx, f.ID); !ok {
+		t.Error("the draft should still be stored")
+	}
+
+	// Built-in ids are refused and nothing is stored.
+	clash := f
+	clash.ID = SalesforceContactsWorkflowID
+	res, err = set.Save(ctx, clash)
+	if err != nil || res.Live || res.Saved || len(res.Problems) != 1 {
+		t.Fatalf("Save clash = %+v, %v", res, err)
+	}
+	if _, ok, _ := store.Get(ctx, clash.ID); ok {
+		t.Error("a clashing flow must not be stored")
+	}
+
+	// Delete removes both.
+	if _, err := set.Save(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	if err := set.Delete(ctx, f.ID); err != nil || set.IsLive(f.ID) {
+		t.Fatalf("Delete: err=%v live=%v", err, set.IsLive(f.ID))
+	}
+}
+
+func TestComposedSet_Preview(t *testing.T) {
+	set, _ := newSet(t, nil)
+	p, err := set.Preview(blocks.SampleContactsFlow(), `{"id":"c9","name":"Edsger Dijkstra","email":"e@example.com","notes":[],"updatedAt":"`+ts1+`"}`)
+	if err != nil || !strings.Contains(p.TargetJSON, "Dijkstra") || p.IdempotencyKey == "" {
+		t.Fatalf("Preview = %+v, %v", p, err)
+	}
+	if _, err := set.Preview(composer.Flow{ID: "x/y"}, "{}"); err == nil {
+		t.Error("previewing an invalid flow should fail")
 	}
 }
 

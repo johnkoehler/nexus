@@ -195,41 +195,6 @@ func (w *ComposedWorkflow) Describe() Definition {
 
 var _ Workflow = (*ComposedWorkflow)(nil)
 
-// SkippedFlow is a stored flow that could not be loaded as a workflow.
-type SkippedFlow struct {
-	ID  string
-	Err error
-}
-
-// LoadComposed compiles every valid flow in store into a workflow. Flows that
-// fail validation (drafts) or whose id collides with a taken workflow id are
-// reported in skipped rather than failing startup. taken lists the ids of
-// workflows already registered.
-func LoadComposed(ctx context.Context, store composer.Store, reg *composer.Registry, d Deps, taken []string) (loaded []Workflow, skipped []SkippedFlow, err error) {
-	flows, err := store.List(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("load composed flows: %w", err)
-	}
-	used := map[string]bool{}
-	for _, id := range taken {
-		used[id] = true
-	}
-	for _, f := range flows {
-		if used[f.ID] {
-			skipped = append(skipped, SkippedFlow{f.ID, fmt.Errorf("workflow id %q is already taken", f.ID)})
-			continue
-		}
-		w, err := Compose(d, f, reg)
-		if err != nil {
-			skipped = append(skipped, SkippedFlow{f.ID, err})
-			continue
-		}
-		used[f.ID] = true
-		loaded = append(loaded, w)
-	}
-	return loaded, skipped, nil
-}
-
 // Graph returns the flow's real block chain, with port types on the edges.
 func (w *ComposedWorkflow) Graph() Graph {
 	var g Graph

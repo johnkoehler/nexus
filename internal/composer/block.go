@@ -41,6 +41,9 @@ type Spec struct {
 	In     PortType `json:"in,omitempty"`
 	Out    PortType `json:"out,omitempty"`
 	Config []Field  `json:"config,omitempty"`
+	// Sample, for sources, is an example raw record the canvas offers as
+	// preview input.
+	Sample string `json:"sample,omitempty"`
 }
 
 // Source polls a system. Poll returns records changed strictly after since,

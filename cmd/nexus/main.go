@@ -116,15 +116,14 @@ func main() {
 
 	autoPoll := platform.NewSQLiteAutoPollStore(db, cfg.AutoPoll)
 
-	// Composed workflows (experiment): flows saved in nexus.db, built from
-	// registered blocks. An empty store gets one sample flow, set to manual
-	// polling because composed flows have no echo suppression yet.
-	composed, err := loadComposed(ctx, logger, db, crmClient, sink, autoPoll, deps, all)
+	// Composed workflows (experiment): flows built on the canvas, stored in
+	// nexus.db and compiled from registered blocks. New flows start with
+	// auto-poll off because they lack echo suppression.
+	composed, err := newComposedSet(ctx, logger, db, crmClient, sink, erpSink, autoPoll, deps, all)
 	if err != nil {
 		logger.Error("failed to load composed workflows", "error", err)
 		os.Exit(1)
 	}
-	all = append(all, composed...)
 
 	offline := func(context.Context) error { return nil }
 	sfPing, erpPing := offline, offline
@@ -139,7 +138,7 @@ func main() {
 		{Name: "Salesforce", Role: "target", Target: sfTarget, Ping: sfPing},
 		{Name: "SAPling", Role: "target", Target: erpTarget, Ping: erpPing},
 	}
-	webServer := web.NewServer(logger, all, cursors, autoPoll, runsStore, platform.NewDBResetter(db), checks)
+	webServer := web.NewServer(logger, all, cursors, autoPoll, runsStore, platform.NewDBResetter(db), checks).WithComposer(composed)
 	httpServer := &http.Server{Addr: cfg.WebAddr, Handler: webServer.Handler()}
 
 	var wg sync.WaitGroup
@@ -157,7 +156,7 @@ func main() {
 	go func() {
 		defer wg.Done()
 		logger.Info("starting poll scheduler (per-workflow auto-poll toggles in the UI)", "poll_interval", cfg.PollInterval, "default_on", cfg.AutoPoll)
-		workflows.RunOnInterval(ctx, cfg.PollInterval, logger, "sync", workflows.AutoPoller{Workflows: all, Enabled: autoPoll.Enabled, Logger: logger})
+		workflows.RunOnInterval(ctx, cfg.PollInterval, logger, "sync", workflows.AutoPoller{Workflows: all, Extra: composed.Workflows, Enabled: autoPoll.Enabled, Logger: logger})
 	}()
 
 	<-ctx.Done()
@@ -188,15 +187,22 @@ func seedFixtureContacts(f *salesforce.FixtureSink) {
 	f.AddContact(salesforce.RawContact{ID: "003FIXTURE03", FirstName: "Griphook", LastName: "Goblin", Email: "griphook@gringotts.test", AccountID: "001FIXTURE02", AccountName: "Gringotts Bank", SystemModstamp: now.Add(-12 * time.Hour)})
 }
 
-// loadComposed registers the composer's blocks, seeds the sample flow into an
-// empty store, and compiles the stored flows. Invalid flows are logged and
+// newComposedSet registers the composer's blocks, seeds the sample flow into
+// an empty store, and loads the stored flows. Invalid flows are logged and
 // skipped so a draft never blocks startup.
-func loadComposed(ctx context.Context, logger *slog.Logger, db *sql.DB, crm blocks.ContactPoller, sf blocks.ContactUpserter, autoPoll platform.AutoPollStore, deps workflows.Deps, existing []workflows.Workflow) ([]workflows.Workflow, error) {
+func newComposedSet(ctx context.Context, logger *slog.Logger, db *sql.DB, crm blocks.ContactPoller, sf blocks.ContactUpserter, erp blocks.CustomerUpserter, autoPoll platform.AutoPollStore, deps workflows.Deps, builtIn []workflows.Workflow) (*workflows.ComposedSet, error) {
 	reg := composer.NewRegistry()
-	if err := blocks.Register(reg, crm, sf); err != nil {
+	if err := blocks.Register(reg, crm, sf, erp); err != nil {
 		return nil, err
 	}
 	store := composer.NewSQLiteStore(db, platform.RealClock{})
+
+	reserved := make([]string, len(builtIn))
+	for i, w := range builtIn {
+		reserved[i] = w.ID()
+	}
+	manualOnly := func(ctx context.Context, id string) error { return autoPoll.Set(ctx, id, false) }
+	set := workflows.NewComposedSet(deps, store, reg, reserved, manualOnly)
 
 	flows, err := store.List(ctx)
 	if err != nil {
@@ -204,22 +210,18 @@ func loadComposed(ctx context.Context, logger *slog.Logger, db *sql.DB, crm bloc
 	}
 	if len(flows) == 0 {
 		sample := blocks.SampleContactsFlow()
-		if err := store.Save(ctx, sample); err != nil {
+		if err := manualOnly(ctx, sample.ID); err != nil {
 			return nil, err
 		}
-		if err := autoPoll.Set(ctx, sample.ID, false); err != nil {
+		if err := store.Save(ctx, sample); err != nil {
 			return nil, err
 		}
 		logger.Info("seeded sample composed flow (auto-poll off)", "flow", sample.ID)
 	}
 
-	taken := make([]string, len(existing))
-	for i, w := range existing {
-		taken[i] = w.ID()
-	}
-	loaded, skipped, err := workflows.LoadComposed(ctx, store, reg, deps, taken)
+	skipped, err := set.Load(ctx)
 	for _, s := range skipped {
 		logger.Warn("skipping composed flow", "flow", s.ID, "error", s.Err)
 	}
-	return loaded, err
+	return set, err
 }

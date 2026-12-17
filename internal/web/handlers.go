@@ -32,7 +32,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	s.checkMu.Unlock()
 
-	for _, wf := range s.workflows {
+	for _, wf := range s.allWorkflows() {
 		cursor, err := s.cursors.Get(ctx, wf.CursorKey())
 		if err != nil {
 			s.logger.Error("load cursor failed", "workflow", wf.ID(), "error", err)
@@ -174,7 +174,7 @@ func (s *Server) handleMappingForm(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("workflow")
 	wf, ok := s.workflow(id)
 	if !ok {
-		wf = s.workflows[0]
+		wf = s.allWorkflows()[0]
 	}
 	s.render(w, "mapping.html", s.mappingView(wf.ID(), sampleFor(wf.ID())))
 }
@@ -200,7 +200,7 @@ func (s *Server) handleMappingPreview(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) mappingView(selected, sourceJSON string) mappingView {
 	v := mappingView{Selected: selected, SourceJSON: sourceJSON}
-	for _, wf := range s.workflows {
+	for _, wf := range s.allWorkflows() {
 		v.Workflows = append(v.Workflows, workflowView{ID: wf.ID(), Schema: wf.Schema()})
 	}
 	return v
@@ -208,7 +208,7 @@ func (s *Server) mappingView(selected, sourceJSON string) mappingView {
 
 func (s *Server) handleWorkflowsList(w http.ResponseWriter, r *http.Request) {
 	var view workflowsListView
-	for _, wf := range s.workflows {
+	for _, wf := range s.allWorkflows() {
 		def := wf.Describe()
 		view.Workflows = append(view.Workflows, workflowListItem{
 			ID:          wf.ID(),

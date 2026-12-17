@@ -1,7 +1,9 @@
 package composer
 
 import (
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -31,7 +33,14 @@ func (v *validator) addf(format string, args ...any) {
 	v.problems = append(v.problems, fmt.Sprintf(format, args...))
 }
 
+// flowIDPattern is "<target system>/<flow>", the workflow naming rule: lower
+// case words so ids stay safe in URLs, cursor keys and run history.
+var flowIDPattern = regexp.MustCompile(`^[a-z0-9_-]+/[a-z0-9_-]+$`)
+
 func (v *validator) check(f Flow, reg *Registry) {
+	if !flowIDPattern.MatchString(f.ID) {
+		v.addf("flow id %q must look like <target>/<flow>, e.g. sapling/sync_contacts (lower case letters, digits, _ and -)", f.ID)
+	}
 	if len(f.Nodes) == 0 {
 		v.addf("flow has no nodes")
 		return
@@ -117,4 +126,17 @@ func (v *validator) check(f Flow, reg *Registry) {
 			v.addf("nodes are not one connected chain from the source (reached %d of %d)", seen, len(specs))
 		}
 	}
+}
+
+// Problems is Validate flattened to display strings; nil when f is valid.
+func Problems(f Flow, reg *Registry) []string {
+	err := Validate(f, reg)
+	if err == nil {
+		return nil
+	}
+	var ve *ValidationError
+	if errors.As(err, &ve) {
+		return ve.Problems
+	}
+	return []string{err.Error()}
 }

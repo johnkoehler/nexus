@@ -199,12 +199,12 @@ func (s *Server) handleCanvas(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sel = wf
-	} else if len(s.workflows) > 0 {
-		sel = s.workflows[0]
+	} else if all := s.allWorkflows(); len(all) > 0 {
+		sel = all[0]
 	}
 
 	var view canvasPageView
-	for _, wf := range s.workflows {
+	for _, wf := range s.allWorkflows() {
 		def := wf.Describe()
 		_, composed := wf.(workflows.Grapher)
 		view.Items = append(view.Items, canvasItem{

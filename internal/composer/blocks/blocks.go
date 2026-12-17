@@ -30,12 +30,14 @@ func SampleContactsFlow() composer.Flow {
 }
 
 // Register adds every block the binary offers, bound to its clients.
-func Register(reg *composer.Registry, crm ContactPoller, sf ContactUpserter) error {
+func Register(reg *composer.Registry, crm ContactPoller, sf ContactUpserter, erp CustomerUpserter) error {
 	for _, b := range []composer.Block{
 		MockCRMContactsSource{Client: crm},
 		MockCRMContactToCanonical{},
 		SalesforceContactFromCanonical{},
 		SalesforceContactTarget{Client: sf},
+		SAPlingCustomerFromCanonical{},
+		SAPlingCustomerTarget{Client: erp},
 	} {
 		if err := reg.Register(b); err != nil {
 			return err

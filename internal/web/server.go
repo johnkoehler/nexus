@@ -22,7 +22,7 @@ import (
 //go:embed templates/*.html
 var templatesFS embed.FS
 
-//go:embed static/*.css
+//go:embed static/*.css static/*.js
 var staticFS embed.FS
 
 // Check is one external system the dashboard can ping. Ping should make an
@@ -52,6 +52,7 @@ type Server struct {
 	mux       *http.ServeMux
 	logger    *slog.Logger
 	workflows []workflows.Workflow
+	composer  FlowEditor // optional: the flow editor and composed workflows
 	cursors   platform.CursorStore
 	autoPoll  platform.AutoPollStore
 	runsStore runs.Store
@@ -86,7 +87,7 @@ func (s *Server) Handler() http.Handler {
 
 // workflow looks up a registered workflow by ID.
 func (s *Server) workflow(id string) (workflows.Workflow, bool) {
-	for _, w := range s.workflows {
+	for _, w := range s.allWorkflows() {
 		if w.ID() == id {
 			return w, true
 		}

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexus — Composer</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="canvas-body">
+  {{template "header"}}
+  {{if .NotFound}}
+  <main><h1>Flow not found</h1><p><a href="/composer">&larr; New flow</a></p></main>
+  {{else}}
+  <div class="ed-page" id="composer" data-flow="{{.FlowJSON}}" data-blocks="{{.BlocksJSON}}" data-live="{{.Live}}">
+    <aside class="ed-left">
+      <h2>Flows</h2>
+      <a class="canvas-item{{if not .ActiveID}} active{{end}}" href="/composer"><span class="canvas-item-id">+ New flow</span></a>
+      {{range .Flows}}
+      <a class="canvas-item{{if .Active}} active{{end}}" href="/composer/{{.ID | pathEscape}}">
+        <span class="canvas-item-id">{{.ID}}</span>
+        <span class="canvas-item-flow">{{if .Live}}<span class="chip chip-live">live</span>{{else}}<span class="chip chip-draft">draft</span>{{end}} {{.Name}}</span>
+      </a>
+      {{end}}
+      <h2 class="ed-palette-title">Blocks</h2>
+      <p class="ed-hint">Drag onto the canvas, or click to add.</p>
+      <div id="palette"></div>
+    </aside>
+
+    <section class="ed-main">
+      <div class="ed-toolbar">
+        <label>Flow id <input id="flow-id" placeholder="sapling/sync_contacts" spellcheck="false"></label>
+        <label>Name <input id="flow-name" placeholder="optional"></label>
+        <span id="status" class="chip chip-draft">new</span>
+        <span class="ed-spacer"></span>
+        <button id="save" type="button">Save</button>
+        {{if .ActiveID}}
+        {{if .Live}}
+        <form class="inline" method="post" action="/workflows/{{.ActiveID | pathEscape}}/poll"><button type="submit">Poll Now</button></form>
+        <a class="button-link" href="/canvas/{{.ActiveID | pathEscape}}">Canvas view</a>
+        {{end}}
+        <button id="delete" type="button" class="danger">Delete</button>
+        {{end}}
+      </div>
+      <div id="problems" class="ed-problems" hidden></div>
+      <div id="surface" class="ed-surface"><svg id="svg" width="3000" height="1800" role="application" aria-label="Flow editor"></svg></div>
+      <p class="ed-hint ed-foot">Click an output port (right) then an input port (left) to connect. Drag boxes to move. Delete removes the selection.</p>
+    </section>
+
+    <aside class="ed-right">
+      <h2>Inspector</h2>
+      <div id="inspector"><p class="ed-hint">Select a block or a connection.</p></div>
+      <h2>Preview</h2>
+      <p class="ed-hint">Dry run: maps a sample source record through the flow. Nothing is written.</p>
+      <textarea id="sample" rows="9" spellcheck="false"></textarea>
+      <button id="preview" type="button">Preview</button>
+      <div id="preview-out"></div>
+    </aside>
+  </div>
+  <script src="/static/composer.js"></script>
+  {{end}}
+</body>
+</html>

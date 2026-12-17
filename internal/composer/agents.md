@@ -96,7 +96,7 @@ fan-out. They map onto the open questions below.
   No version history yet (still an open question).
 - `workflows.LoadComposed` compiles valid flows at startup; drafts and ids
   that collide with hand-written workflows are logged and skipped, never fatal.
-  Flows are loaded once at startup, so edits need a restart until step 5.
+  (Superseded by step 5: `ComposedSet` swaps flows live, no restart.)
 - `main.go` seeds `blocks.SampleContactsFlow()` into an empty store with
   auto-poll **off**: composed flows lack echo suppression, so unattended
   they would write contacts created from Salesforce back to it as duplicates.
@@ -117,6 +117,37 @@ fan-out. They map onto the open questions below.
   on the left to switch; each workflow page also embeds its canvas.
 - Step 5 will need real interaction (drag, connect). Keep layout/validation in
   Go and add at most one embedded vanilla JS file.
+
+## Editable canvas (step 5)
+
+- `workflows.ComposedSet` owns the live composed workflows (mutex-guarded):
+  `Load` at startup, `Save` (stores drafts; validates; swaps the workflow in,
+  or takes it off the air if it no longer validates), `Delete`, `Preview`,
+  `Validate`. The poll loop reads it through `AutoPoller.Extra`; the web server
+  through `Server.WithComposer`. New flow ids start with auto-poll **off**
+  (the `onCreate` hook), and ids of built-in workflows are refused.
+- Routes (`web/composer_handlers.go`): `GET /composer[/{id}]` (editor),
+  `POST /composer/api/validate`, `PUT /composer/api/flows` (save),
+  `DELETE /composer/api/flows/{id}`, `POST /composer/api/preview`. The JSON
+  endpoints require `Content-Type: application/json` and cap the body at 1 MiB.
+- `static/composer.js` (the only JS, vanilla, embedded) draws the flow and edits
+  its JSON; it calls `validate` after every change and shows the server's
+  problems. It enforces one rule itself, for usability: a node has at most one
+  incoming and one outgoing connection, so connecting replaces. Everything else
+  (types, counts, connectivity, id format) is the server's verdict.
+- `Node.X/Y` store positions (presentation only). Flow ids must match
+  `<target>/<flow>` (lower case) so they are safe in URLs and cursor keys.
+- Added blocks: `sapling.customer.from_canonical` and `sapling.customer.target`,
+  so the palette can build a second flow and demonstrate type rejection
+  (a SAPling mapper cannot feed the Salesforce target).
+- **Not done:** no block declares config fields yet, so the inspector's settings
+  form is wired but empty (blocks are singletons bound to clients; per-node
+  config needs per-node block instances). No undo, multi-select, zoom or
+  fan-out. Editing a flow's id is disabled (it would orphan the stored one);
+  delete and recreate instead.
+- Browser behaviour was verified with a throwaway Chrome DevTools script
+  (palette, connect, drag, validate, preview, save, mismatch, delete). It is not
+  part of `go test`.
 
 ## Design rules
 
@@ -165,7 +196,7 @@ fan-out. They map onto the open questions below.
    existing runner alongside hand-written workflows (UI shows both).
 4. **Read-only canvas. (DONE)** Render a flow (and the hand-written workflows
    converted via `Describe()`) as boxes and arrows with inline SVG.
-5. **Editable canvas.** Palette of registered blocks, drag to place, click
+5. **Editable canvas. (DONE)** Palette of registered blocks, drag to place, click
    ports to connect, per-block config form, server-side validation errors
    shown inline, Save / Preview / Run.
 6. **Stretch:** second mapper hop (`salesforce -> contact.v1 -> sapling`),

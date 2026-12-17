@@ -146,3 +146,17 @@ func TestRegisterRejectsDuplicateAndListIsSorted(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateFlowID(t *testing.T) {
+	reg := testRegistry(t)
+	for id, ok := range map[string]bool{
+		"sapling/sync_contacts": true, "a-b/c_d1": true,
+		"": false, "nosplit": false, "Upper/case": false, "a/b/c": false, "has space/x": false,
+	} {
+		f := validFlow()
+		f.ID = id
+		if err := Validate(f, reg); (err == nil) != ok {
+			t.Errorf("id %q: valid=%v, err=%v", id, err == nil, err)
+		}
+	}
+}

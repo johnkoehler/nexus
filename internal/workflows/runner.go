@@ -38,12 +38,19 @@ func RunOnInterval(ctx context.Context, interval time.Duration, logger *slog.Log
 // take effect without a restart.
 type AutoPoller struct {
 	Workflows []Workflow
-	Enabled   func(ctx context.Context, workflowID string) (bool, error)
-	Logger    *slog.Logger
+	// Extra, if set, supplies workflows that can change while running
+	// (composed flows edited on the canvas); they run after Workflows.
+	Extra   func() []Workflow
+	Enabled func(ctx context.Context, workflowID string) (bool, error)
+	Logger  *slog.Logger
 }
 
 func (a AutoPoller) Run(ctx context.Context) error {
-	for _, w := range a.Workflows {
+	all := a.Workflows
+	if a.Extra != nil {
+		all = append(append([]Workflow{}, all...), a.Extra()...)
+	}
+	for _, w := range all {
 		on, err := a.Enabled(ctx, w.ID())
 		if err != nil {
 			a.Logger.ErrorContext(ctx, "read auto-poll setting failed", "workflow", w.ID(), "error", err)
