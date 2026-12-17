@@ -98,6 +98,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /", s.handleDashboard)
 	s.mux.HandleFunc("GET /workflows", s.handleWorkflowsList)
 	s.mux.HandleFunc("GET /canvas", s.handleCanvas)
+	s.mux.HandleFunc("GET /canvas/{id}", s.handleCanvas)
 	s.mux.HandleFunc("GET /workflows/{id}", s.handleWorkflowDetail)
 	s.mux.HandleFunc("POST /workflows/{id}/poll", s.handlePoll)
 	s.mux.HandleFunc("POST /workflows/{id}/auto-poll", s.handleSetAutoPoll)

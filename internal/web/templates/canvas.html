@@ -6,15 +6,40 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="canvas-body">
   {{template "header"}}
-  <main>
-    <h1>Canvas</h1>
-    <p>Every workflow as boxes and arrows. Composed flows show their real blocks and port types; hand-written workflows are approximated from their description. Read-only.</p>
-    {{range .Canvases}}
-    <h2><a href="/workflows/{{.WorkflowID | pathEscape}}">{{.WorkflowID}}</a></h2>
-    <div class="canvas-wrap">{{template "canvas" .}}</div>
-    {{end}}
-  </main>
+  <div class="canvas-page">
+    <aside class="canvas-list" aria-label="Workflows">
+      <h2>Workflows</h2>
+      {{range .Items}}
+      <a class="canvas-item{{if .Active}} active{{end}}" href="/canvas/{{.ID | pathEscape}}"{{if .Active}} aria-current="page"{{end}}>
+        <span class="canvas-item-id">{{.ID}}</span>
+        <span class="canvas-item-flow">{{.Source}} &rarr; {{.Target}}{{if .Composed}} <span class="chip">composed</span>{{end}}</span>
+      </a>
+      {{end}}
+    </aside>
+
+    <section class="canvas-stage">
+      {{with .Selected}}
+      <div class="canvas-head">
+        <div>
+          <h1>{{.ID}}</h1>
+          <p>{{.Def.Description}}</p>
+        </div>
+        <a class="button-link" href="/workflows/{{.ID | pathEscape}}">Open workflow &rarr;</a>
+      </div>
+      <div class="canvas-area">{{template "canvas" .Canvas}}</div>
+      <div class="canvas-legend">
+        <span><i class="swatch sw-source"></i>Source</span>
+        <span><i class="swatch sw-mapper"></i>Mapper</span>
+        <span><i class="swatch sw-guard"></i>Guard / step</span>
+        <span><i class="swatch sw-target"></i>Target</span>
+        <span class="canvas-meta">Schema <code>{{.Schema}}</code>{{if not .Composed}} &middot; approximated from the workflow description{{end}}</span>
+      </div>
+      {{else}}
+      <p>No workflows registered.</p>
+      {{end}}
+    </section>
+  </div>
 </body>
 </html>

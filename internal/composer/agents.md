@@ -109,9 +109,12 @@ fan-out. They map onto the open questions below.
   chain (port types on the edges); every other workflow gets
   `GraphOf`'s approximation from `Describe()`: source, map/idempotency/prepare
   steps, target. The approximation is documentation, not structure.
-- `internal/web/canvas.go` lays the graph out left to right in Go and the
-  `canvas` template emits inline SVG, so there is no JS yet. Routes:
-  `GET /canvas` (all workflows) and a Canvas section on each workflow page.
+- `internal/web/canvas.go` lays the graph out in Go and the `canvas` template
+  emits inline SVG, so there is no JS yet. Chains of up to 3 nodes are one row;
+  longer ones wrap into a serpentine (rows alternate direction, joined by short
+  vertical edges) so the drawing fills the page. Routes: `GET /canvas` and
+  `GET /canvas/{id}` show one workflow at a time, large, with a workflow list
+  on the left to switch; each workflow page also embeds its canvas.
 - Step 5 will need real interaction (drag, connect). Keep layout/validation in
   Go and add at most one embedded vanilla JS file.
 

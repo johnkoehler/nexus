@@ -172,6 +172,8 @@ func TestServer_WorkflowPages(t *testing.T) {
 		{"/workflows/nope", http.StatusNotFound, "Workflow not found"},
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, `class="canvas"`},
 		{"/canvas", http.StatusOK, "salesforce/sync_contacts"},
+		{"/canvas/salesforce%2Fsync_contacts", http.StatusOK, `aria-current="page"`},
+		{"/canvas/nope", http.StatusNotFound, "not found"},
 		{"/canvas", http.StatusOK, "canvas-target"},
 	}
 	for _, tt := range tests {

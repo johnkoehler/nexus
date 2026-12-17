@@ -163,16 +163,46 @@ textarea {
 
 .error-text { color: #b91c1c; }
 
-/* Canvas (read-only workflow diagrams, drawn as inline SVG) */
-.canvas-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; margin: 0 0 1.5rem; }
-.canvas { display: block; }
-.canvas-edge { stroke: #888; stroke-width: 1.5; }
-.canvas-arrowhead { fill: #888; }
-.canvas-label { font: 11px ui-monospace, monospace; fill: #555; }
-.canvas-node rect { fill: #f3f4f6; stroke: #9ca3af; stroke-width: 1.5; }
-.canvas-title { font: 600 13px system-ui, sans-serif; fill: var(--fg); }
-.canvas-detail { font: 11px ui-monospace, monospace; fill: #555; }
+/* Canvas: workflow list on the left, one workflow drawn large on the right */
+.canvas-body { height: 100vh; display: flex; flex-direction: column; }
+.canvas-page { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr; }
+.canvas-list { overflow-y: auto; padding: 1rem 0.75rem; border-right: 1px solid var(--border); background: #fff; }
+.canvas-list h2 { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; margin: 0 0.5rem 0.6rem; }
+.canvas-item { display: block; padding: 0.55rem 0.7rem; margin-bottom: 0.25rem; border-radius: 8px; text-decoration: none; color: var(--fg); border: 1px solid transparent; }
+.canvas-item:hover { background: #f3f4f6; }
+.canvas-item.active { background: #eff6ff; border-color: #bfdbfe; }
+.canvas-item-id { display: block; font-weight: 600; font-size: 0.9rem; word-break: break-all; }
+.canvas-item-flow { display: block; font-size: 0.78rem; color: #6b7280; margin-top: 0.15rem; }
+.chip { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.05rem 0.35rem; border-radius: 4px; background: #ede9fe; color: #6d28d9; margin-left: 0.25rem; }
+
+.canvas-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 1.25rem 1.5rem; }
+.canvas-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.canvas-head h1 { margin: 0 0 0.25rem; }
+.canvas-head p { margin: 0 0 1rem; color: #4b5563; }
+.button-link { white-space: nowrap; padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--fg); text-decoration: none; font-size: 0.9rem; }
+.button-link:hover { border-color: var(--accent); }
+
+.canvas-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 14px; background-color: #fff; background-image: radial-gradient(#d1d5db 1px, transparent 1px); background-size: 22px 22px; padding: 1rem; }
+.canvas { width: 100%; height: 100%; max-height: 100%; }
+.canvas-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; padding-top: 0.75rem; font-size: 0.82rem; color: #4b5563; }
+.canvas-meta { margin-left: auto; }
+.swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; margin-right: 0.35rem; vertical-align: -1px; border: 1.5px solid; }
+.sw-source { background: #eff6ff; border-color: #2563eb; }
+.sw-mapper { background: #f5f3ff; border-color: #7c3aed; }
+.sw-guard { background: #fffbeb; border-color: #d97706; border-style: dashed; }
+.sw-target { background: #ecfdf5; border-color: #059669; }
+
+.canvas-edge { stroke: #6b7280; stroke-width: 2; }
+.canvas-arrowhead { fill: #6b7280; }
+.canvas-label { font: 13px ui-monospace, monospace; fill: #374151; paint-order: stroke; stroke: #fff; stroke-width: 5px; }
+.canvas-node rect { fill: #f3f4f6; stroke: #9ca3af; stroke-width: 2; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.08)); }
+.canvas-title { font: 600 17px system-ui, sans-serif; fill: var(--fg); }
+.canvas-detail { font: 13px ui-monospace, monospace; fill: #4b5563; }
 .canvas-source rect { fill: #eff6ff; stroke: #2563eb; }
 .canvas-mapper rect { fill: #f5f3ff; stroke: #7c3aed; }
-.canvas-guard rect { fill: #fffbeb; stroke: #d97706; stroke-dasharray: 5 3; }
+.canvas-guard rect { fill: #fffbeb; stroke: #d97706; stroke-dasharray: 7 4; }
 .canvas-target rect { fill: #ecfdf5; stroke: #059669; }
+
+/* The per-workflow page embeds the same drawing, sized by its container. */
+.canvas-wrap { border: 1px solid var(--border); border-radius: 10px; background: #fff; margin: 0 0 1.5rem; padding: 0.5rem; }
+.canvas-wrap .canvas { height: auto; }
