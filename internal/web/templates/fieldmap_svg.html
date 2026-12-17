@@ -1,0 +1,18 @@
+{{define "fieldmap"}}
+<svg class="fieldmap" viewBox="0 0 {{.Width}} {{.Height}}" role="img" aria-label="Field mapping from source to canonical to target">
+  {{range .Links}}
+  <path class="fm-link" d="{{.D}}" stroke="{{.Color}}"><title>{{.Title}}</title></path>
+  {{end}}
+  {{range .Columns}}
+  <text class="fm-head" x="{{.X}}" y="34">{{.Title}}</text>
+  {{if .Note}}<text class="fm-note" x="{{.X}}" y="{{if .Pills}}0{{else}}84{{end}}">{{.Note}}</text>{{end}}
+  {{range .Pills}}
+  <g class="fm-pill{{if not .Linked}} unlinked{{end}}">
+    <title>{{.Tooltip}}</title>
+    <rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="6"{{if .Color}} style="stroke: {{.Color}}"{{end}}/>
+    <text x="{{.TextX}}" y="{{.TextY}}"><tspan class="fm-path">{{.Path}}</tspan><tspan class="fm-val" dx="8">{{.Value}}</tspan></text>
+  </g>
+  {{end}}
+  {{end}}
+</svg>
+{{end}}

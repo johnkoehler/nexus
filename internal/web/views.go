@@ -97,6 +97,8 @@ type runsListView struct {
 type runDetailView struct {
 	Record   runs.Record
 	NotFound bool
+	View     string // "payloads" (default) or "mapping"
+	FieldMap fieldMapView
 }
 
 type mappingView struct {

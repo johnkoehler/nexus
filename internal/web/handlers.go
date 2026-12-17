@@ -132,7 +132,23 @@ func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Error("get run failed", "id", id, "error", err)
 	}
-	s.render(w, "run_detail.html", runDetailView{Record: rec, NotFound: !ok})
+	view := runDetailView{Record: rec, NotFound: !ok, View: "payloads"}
+	if ok && r.URL.Query().Get("view") == "mapping" {
+		view.View = "mapping"
+		view.FieldMap = buildFieldMap(rec.SourcePayload, rec.CanonicalPayload, rec.TargetPayload, s.fieldMapTitles(rec))
+	}
+	s.render(w, "run_detail.html", view)
+}
+
+// fieldMapTitles names the three columns after the run's workflow, falling
+// back to what the record itself says if the workflow is gone.
+func (s *Server) fieldMapTitles(rec runs.Record) [3]string {
+	titles := [3]string{"Source: " + rec.SourceSystem, "Canonical", "Target"}
+	if wf, ok := s.workflow(rec.WorkflowID); ok {
+		def := wf.Describe()
+		titles = [3]string{"Source: " + def.Source.System, "Canonical: " + wf.Schema(), "Target: " + def.Target.System}
+	}
+	return titles
 }
 
 func (s *Server) handleReplay(w http.ResponseWriter, r *http.Request) {
