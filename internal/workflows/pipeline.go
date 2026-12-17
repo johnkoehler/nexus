@@ -90,6 +90,19 @@ type pipeline[R any] struct {
 	rawID        func(R) string
 	rawUpdatedAt func(R) time.Time // lenient: zero if unparsable
 	mapRaw       func(R) (mapped, error)
+	// decode rebuilds a raw record from a stored source payload (replay and
+	// preview). Nil means plain json.Unmarshal into R, which suits every
+	// hand-written workflow; composed flows need it to recover id and time.
+	decode func(payload string) (R, error)
+}
+
+func (p *pipeline[R]) decodeRaw(payload string) (R, error) {
+	if p.decode != nil {
+		return p.decode(payload)
+	}
+	var raw R
+	err := json.Unmarshal([]byte(payload), &raw)
+	return raw, err
 }
 
 func (p *pipeline[R]) run(ctx context.Context) error {
@@ -236,8 +249,8 @@ func (p *pipeline[R]) key(sourceID string, m mapped) (idempotency.Key, error) {
 }
 
 func (p *pipeline[R]) replayJSON(ctx context.Context, payload string) (runs.Record, error) {
-	var raw R
-	if err := json.Unmarshal([]byte(payload), &raw); err != nil {
+	raw, err := p.decodeRaw(payload)
+	if err != nil {
 		return runs.Record{}, fmt.Errorf("decode source payload: %w", err)
 	}
 	rec, _, _ := p.process(ctx, raw, false)
@@ -245,8 +258,8 @@ func (p *pipeline[R]) replayJSON(ctx context.Context, payload string) (runs.Reco
 }
 
 func (p *pipeline[R]) previewJSON(payload string) (Preview, error) {
-	var raw R
-	if err := json.Unmarshal([]byte(payload), &raw); err != nil {
+	raw, err := p.decodeRaw(payload)
+	if err != nil {
 		return Preview{}, fmt.Errorf("invalid JSON: %w", err)
 	}
 	m, err := p.mapRaw(raw)

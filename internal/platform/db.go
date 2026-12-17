@@ -54,6 +54,14 @@ CREATE TABLE IF NOT EXISTS xref (
 );
 CREATE INDEX IF NOT EXISTS xref_target_idx ON xref (target_system, target_id);
 
+-- Composed workflows (internal/composer). Configuration, not run state, so
+-- DBResetter leaves it alone.
+CREATE TABLE IF NOT EXISTS flows (
+	id         TEXT PRIMARY KEY,
+	definition TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS runs_created_idx ON runs (created_at DESC, id DESC);
 `
 

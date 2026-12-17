@@ -8,7 +8,7 @@
 </head>
 <body>
   {{template "header"}}
-  <main>
+  <main class="wide">
     {{if .NotFound}}
       <h1>Run not found</h1>
       <p><a href="/runs">Back to runs</a></p>
@@ -23,7 +23,13 @@
       <p>Idempotency key: <code>{{.Record.IdempotencyKey}}</code></p>
       {{if .Record.Error}}<p class="error-text">Error: {{.Record.Error}}</p>{{end}}
 
-      <div class="cols">
+      <nav class="tabs" aria-label="View">
+        <a class="tab{{if eq .View "payloads"}} active{{end}}" href="/runs/{{.Record.ID}}?view=payloads"{{if eq .View "payloads"}} aria-current="page"{{end}}>Payloads</a>
+        <a class="tab{{if eq .View "mapping"}} active{{end}}" href="/runs/{{.Record.ID}}?view=mapping"{{if eq .View "mapping"}} aria-current="page"{{end}}>Field mapping</a>
+      </nav>
+
+      {{if eq .View "payloads"}}
+      <div class="cols cols-3">
         <div>
           <h3>Source payload</h3>
           <pre>{{.Record.SourcePayload}}</pre>
@@ -32,9 +38,16 @@
           <h3>Canonical payload</h3>
           <pre>{{if .Record.CanonicalPayload}}{{.Record.CanonicalPayload}}{{else}}(mapping did not succeed){{end}}</pre>
         </div>
+        <div>
+          <h3>Target payload</h3>
+          <pre>{{if .Record.TargetPayload}}{{.Record.TargetPayload}}{{else}}(not pushed){{end}}</pre>
+        </div>
       </div>
-      <h3>Target payload</h3>
-      <pre>{{if .Record.TargetPayload}}{{.Record.TargetPayload}}{{else}}(not pushed){{end}}</pre>
+      {{else}}
+      <p class="fm-explain">Each line joins a field to where its value shows up in the next stage. Links are <strong>inferred from this run's values</strong> (equal values, or one contained in the other, such as a name split into first and last), not read from the mapper's code. Fields with no link were not carried forward.</p>
+      <p class="fm-counts">{{.FieldMap.Counts}}</p>
+      <div class="fm-wrap">{{template "fieldmap" .FieldMap}}</div>
+      {{end}}
 
       <form method="post" action="/runs/{{.Record.ID}}/replay">
         <button type="submit">Replay Record</button>

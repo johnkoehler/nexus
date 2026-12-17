@@ -8,43 +8,50 @@
 </head>
 <body>
   {{template "header"}}
-  <main>
+  <main class="wide">
     <h1>Mapping Lab</h1>
     <p>Pick a workflow, then paste or edit a raw source record (Mock CRM, or Salesforce for mockcrm/sync_contacts) and run it through that workflow's mapper. Nothing here calls a live API.</p>
 
-    <form method="get" action="/mapping">
-      <label>Workflow
-        <select name="workflow" onchange="this.form.submit()">
-          {{range .Workflows}}<option value="{{.ID}}" {{if eq .ID $.Selected}}selected{{end}}>{{.ID}} ({{.Schema}})</option>{{end}}
-        </select>
-      </label>
-      <noscript><button type="submit">Load sample</button></noscript>
-    </form>
+    <div class="lab">
+      <div class="lab-input">
+        <form method="get" action="/mapping">
+          <label>Workflow
+            <select name="workflow" onchange="this.form.submit()">
+              {{range .Workflows}}<option value="{{.ID}}" {{if eq .ID $.Selected}}selected{{end}}>{{.ID}} ({{.Schema}})</option>{{end}}
+            </select>
+          </label>
+          <noscript><button type="submit">Load sample</button></noscript>
+        </form>
 
-    <form method="post" action="/mapping/preview">
-      <input type="hidden" name="workflow" value="{{.Selected}}">
-      <h3>Raw Mock CRM record</h3>
-      <textarea name="source_json">{{.SourceJSON}}</textarea>
-      <p><button type="submit">Run Transform</button></p>
-    </form>
-
-    {{if .Error}}
-      <p class="error-text">{{.Error}}</p>
-    {{end}}
-
-    {{if .Result}}
-      <div class="cols">
-        <div>
-          <h3>Canonical payload</h3>
-          <pre>{{.Result.CanonicalJSON}}</pre>
-        </div>
-        <div>
-          <h3>Salesforce payload</h3>
-          <pre>{{.Result.TargetJSON}}</pre>
-        </div>
+        <form method="post" action="/mapping/preview">
+          <input type="hidden" name="workflow" value="{{.Selected}}">
+          <h3>Raw Mock CRM record</h3>
+          <textarea name="source_json">{{.SourceJSON}}</textarea>
+          <p><button type="submit">Run Transform</button></p>
+        </form>
       </div>
-      <p>Idempotency key: <code>{{.Result.IdempotencyKey}}</code></p>
-    {{end}}
+
+      <div class="lab-result">
+        {{if .Error}}
+          <p class="error-text">{{.Error}}</p>
+        {{end}}
+        {{if .Result}}
+          <div class="cols">
+            <div>
+              <h3>Canonical payload</h3>
+              <pre>{{.Result.CanonicalJSON}}</pre>
+            </div>
+            <div>
+              <h3>Salesforce payload</h3>
+              <pre>{{.Result.TargetJSON}}</pre>
+            </div>
+          </div>
+          <p>Idempotency key: <code>{{.Result.IdempotencyKey}}</code></p>
+        {{else if not .Error}}
+          <p class="fm-note-text">The canonical payload, the target payload and the idempotency key appear here.</p>
+        {{end}}
+      </div>
+    </div>
   </main>
 </body>
 </html>

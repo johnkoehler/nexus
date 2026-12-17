@@ -170,6 +170,16 @@ func TestServer_WorkflowPages(t *testing.T) {
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "contact.v1"},
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "idempotency check"},
 		{"/workflows/nope", http.StatusNotFound, "Workflow not found"},
+		// Diagram is the default view; Details is a tab, not a different page.
+		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, `class="canvas"`},
+		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, `aria-current="page"`},
+		{"/workflows/salesforce%2Fsync_contacts?view=details", http.StatusOK, "Recent runs"},
+		{"/workflows/salesforce%2Fsync_contacts?view=details", http.StatusOK, "Cursor key"},
+		{"/workflows", http.StatusOK, "canvas-target"},
+		// Old canvas links redirect to the diagram view.
+		{"/canvas", http.StatusOK, "canvas-target"},
+		{"/canvas/salesforce%2Fsync_contacts", http.StatusOK, "idempotency check"},
+		{"/canvas/nope", http.StatusNotFound, "Workflow not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path+"/"+tt.wantBody, func(t *testing.T) {
@@ -206,7 +216,7 @@ func TestServer_ToggleAutoPoll(t *testing.T) {
 		t.Fatalf("status=%d location=%q, want 303 to /workflows/salesforce%%2Fsync_contacts", resp.StatusCode, resp.Header.Get("Location"))
 	}
 
-	page, err := http.Get(ts.URL + "/workflows/salesforce%2Fsync_contacts")
+	page, err := http.Get(ts.URL + "/workflows/salesforce%2Fsync_contacts?view=details")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,5 +284,67 @@ func TestServer_PingShowsPerSystemResults(t *testing.T) {
 	page := body()
 	if !strings.Contains(page, "badge-ok\">OK") || !strings.Contains(page, "401 token expired") || strings.Contains(page, "not checked") {
 		t.Fatalf("dashboard after ping:\n%s", page)
+	}
+}
+
+func TestServer_RunDetailTabs(t *testing.T) {
+	ts, store := newTestServer(t)
+	defer ts.Close()
+	rec, err := store.Append(context.Background(), runs.Record{
+		WorkflowID: "salesforce/sync_contacts", SourceSystem: "mockcrm", ExternalID: "c1", Status: runs.StatusSynced,
+		SourcePayload:    `{"id":"c1","name":"Ada Lovelace","email":"ada@example.com"}`,
+		CanonicalPayload: `{"ExternalID":"c1","FirstName":"Ada","LastName":"Lovelace","Email":"ada@example.com"}`,
+		TargetPayload:    `{"FirstName":"Ada","LastName":"Lovelace","Email":"ada@example.com"}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		query, want string
+	}{
+		{"", "Source payload"}, // payloads is the default tab
+		{"?view=payloads", "Canonical payload"},
+		{"?view=mapping", `class="fieldmap"`},
+		{"?view=mapping", "name → FirstName"},
+		{"?view=mapping", "Source: Mock CRM"},
+		{"?view=mapping", "Canonical: contact.v1"},
+		{"?view=mapping", "inferred from this run"},
+	}
+	for _, tt := range tests {
+		resp, err := http.Get(ts.URL + "/runs/" + rec.ID + tt.query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), tt.want) {
+			t.Errorf("GET %s: status %d, missing %q", tt.query, resp.StatusCode, tt.want)
+		}
+	}
+	// The mapping tab doesn't also dump the raw payload blocks.
+	resp, _ := http.Get(ts.URL + "/runs/" + rec.ID + "?view=mapping")
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if strings.Contains(string(body), "<h3>Source payload</h3>") {
+		t.Error("mapping tab should not render the payload view")
+	}
+}
+
+// Pages that show tables or side-by-side payloads use the full page width
+// rather than the 1000px reading column.
+func TestServer_DataPagesUseFullWidth(t *testing.T) {
+	ts, store := newTestServer(t)
+	defer ts.Close()
+	rec, _ := store.Append(context.Background(), runs.Record{WorkflowID: "salesforce/sync_contacts", ExternalID: "c1", Status: runs.StatusSynced})
+	for _, path := range []string{"/", "/runs", "/runs/" + rec.ID, "/mapping"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if !strings.Contains(string(body), `<main class="wide"`) {
+			t.Errorf("%s should render a full-width <main>", path)
+		}
 	}
 }

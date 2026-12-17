@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nexus/internal/runs"
+	"nexus/internal/workflows"
 )
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +33,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	s.checkMu.Unlock()
 
-	for _, wf := range s.workflows {
+	for _, wf := range s.allWorkflows() {
 		cursor, err := s.cursors.Get(ctx, wf.CursorKey())
 		if err != nil {
 			s.logger.Error("load cursor failed", "workflow", wf.ID(), "error", err)
@@ -131,7 +132,23 @@ func (s *Server) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Error("get run failed", "id", id, "error", err)
 	}
-	s.render(w, "run_detail.html", runDetailView{Record: rec, NotFound: !ok})
+	view := runDetailView{Record: rec, NotFound: !ok, View: "payloads"}
+	if ok && r.URL.Query().Get("view") == "mapping" {
+		view.View = "mapping"
+		view.FieldMap = buildFieldMap(rec.SourcePayload, rec.CanonicalPayload, rec.TargetPayload, s.fieldMapTitles(rec))
+	}
+	s.render(w, "run_detail.html", view)
+}
+
+// fieldMapTitles names the three columns after the run's workflow, falling
+// back to what the record itself says if the workflow is gone.
+func (s *Server) fieldMapTitles(rec runs.Record) [3]string {
+	titles := [3]string{"Source: " + rec.SourceSystem, "Canonical", "Target"}
+	if wf, ok := s.workflow(rec.WorkflowID); ok {
+		def := wf.Describe()
+		titles = [3]string{"Source: " + def.Source.System, "Canonical: " + wf.Schema(), "Target: " + def.Target.System}
+	}
+	return titles
 }
 
 func (s *Server) handleReplay(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +191,7 @@ func (s *Server) handleMappingForm(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("workflow")
 	wf, ok := s.workflow(id)
 	if !ok {
-		wf = s.workflows[0]
+		wf = s.allWorkflows()[0]
 	}
 	s.render(w, "mapping.html", s.mappingView(wf.ID(), sampleFor(wf.ID())))
 }
@@ -200,65 +217,82 @@ func (s *Server) handleMappingPreview(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) mappingView(selected, sourceJSON string) mappingView {
 	v := mappingView{Selected: selected, SourceJSON: sourceJSON}
-	for _, wf := range s.workflows {
+	for _, wf := range s.allWorkflows() {
 		v.Workflows = append(v.Workflows, workflowView{ID: wf.ID(), Schema: wf.Schema()})
 	}
 	return v
 }
 
-func (s *Server) handleWorkflowsList(w http.ResponseWriter, r *http.Request) {
-	var view workflowsListView
-	for _, wf := range s.workflows {
-		def := wf.Describe()
-		view.Workflows = append(view.Workflows, workflowListItem{
-			ID:          wf.ID(),
-			Schema:      wf.Schema(),
-			Description: def.Description,
-			Source:      def.Source.System,
-			Target:      def.Target.System,
-			DependsOn:   def.DependsOn,
-		})
+// handleWorkflows serves /workflows and /workflows/{id}: one workflow at a
+// time, as a diagram (default) or as details, chosen by ?view=. With no id it
+// shows the first registered workflow.
+func (s *Server) handleWorkflows(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	view := workflowsPageView{View: "diagram"}
+	if r.URL.Query().Get("view") == "details" {
+		view.View = "details"
+	}
+
+	all := s.allWorkflows()
+	var sel workflows.Workflow
+	if id := r.PathValue("id"); id != "" {
+		wf, ok := s.workflow(id)
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			view.NotFound = true
+			s.fillWorkflowItems(&view, all, nil)
+			s.render(w, "workflows.html", view)
+			return
+		}
+		sel = wf
+	} else if len(all) > 0 {
+		sel = all[0]
+	}
+	s.fillWorkflowItems(&view, all, sel)
+	if sel == nil {
+		s.render(w, "workflows.html", view)
+		return
+	}
+
+	_, composed := sel.(workflows.Grapher)
+	view.Selected = &workflowSelected{
+		ID: sel.ID(), Schema: sel.Schema(), CursorKey: sel.CursorKey(),
+		Def: sel.Describe(), Composed: composed, Canvas: s.canvasFor(sel),
+	}
+	if view.View == "details" {
+		cursor, err := s.cursors.Get(ctx, sel.CursorKey())
+		if err != nil {
+			s.logger.Error("load cursor failed", "workflow", sel.ID(), "error", err)
+		}
+		view.Selected.Cursor = cursor
+		if view.Selected.AutoPoll, err = s.autoPoll.Enabled(ctx, sel.ID()); err != nil {
+			s.logger.Error("load auto-poll failed", "workflow", sel.ID(), "error", err)
+		}
+		recent, err := s.runsStore.List(ctx)
+		if err != nil {
+			s.logger.Error("list runs failed", "error", err)
+		}
+		for _, rec := range recent {
+			if rec.WorkflowID == sel.ID() {
+				view.Selected.Runs = append(view.Selected.Runs, rec)
+				if len(view.Selected.Runs) == 10 {
+					break
+				}
+			}
+		}
 	}
 	s.render(w, "workflows.html", view)
 }
 
-func (s *Server) handleWorkflowDetail(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	wf, ok := s.workflow(r.PathValue("id"))
-	if !ok {
-		w.WriteHeader(http.StatusNotFound)
-		s.render(w, "workflow_detail.html", workflowDetailView{NotFound: true})
-		return
+func (s *Server) fillWorkflowItems(view *workflowsPageView, all []workflows.Workflow, sel workflows.Workflow) {
+	for _, wf := range all {
+		def := wf.Describe()
+		_, composed := wf.(workflows.Grapher)
+		view.Items = append(view.Items, workflowItem{
+			ID: wf.ID(), Source: def.Source.System, Target: def.Target.System,
+			Composed: composed, Active: sel != nil && wf.ID() == sel.ID(),
+		})
 	}
-
-	view := workflowDetailView{
-		ID:        wf.ID(),
-		Schema:    wf.Schema(),
-		CursorKey: wf.CursorKey(),
-		Def:       wf.Describe(),
-	}
-	cursor, err := s.cursors.Get(ctx, wf.CursorKey())
-	if err != nil {
-		s.logger.Error("load cursor failed", "workflow", wf.ID(), "error", err)
-	}
-	view.Cursor = cursor
-	if view.AutoPoll, err = s.autoPoll.Enabled(ctx, wf.ID()); err != nil {
-		s.logger.Error("load auto-poll failed", "workflow", wf.ID(), "error", err)
-	}
-
-	all, err := s.runsStore.List(ctx)
-	if err != nil {
-		s.logger.Error("list runs failed", "error", err)
-	}
-	for _, rec := range all {
-		if rec.WorkflowID == wf.ID() {
-			view.Runs = append(view.Runs, rec)
-			if len(view.Runs) == 10 {
-				break
-			}
-		}
-	}
-	s.render(w, "workflow_detail.html", view)
 }
 
 // handlePing pings every configured system with an authenticated request and
