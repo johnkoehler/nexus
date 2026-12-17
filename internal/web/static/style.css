@@ -295,3 +295,9 @@ main.wide { max-width: none; }
 .fm-pill.unlinked text { opacity: 0.6; }
 .fm-path { font: 600 12px system-ui, sans-serif; fill: var(--fg); }
 .fm-val { font: 11px ui-monospace, monospace; fill: #475569; }
+
+/* Table rows stay one line: action buttons sit side by side and timestamps don't wrap. */
+td.actions { white-space: nowrap; text-align: right; }
+td.actions form.inline + form.inline { margin-left: 0.4rem; }
+td.nowrap { white-space: nowrap; }
+td button { padding: 0.2rem 0.6rem; font-size: 0.85rem; }
