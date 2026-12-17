@@ -189,3 +189,27 @@ func TestLoadComposed(t *testing.T) {
 		t.Fatalf("skipped = %+v, want the id clash and the draft", skipped)
 	}
 }
+
+func TestGraph(t *testing.T) {
+	comp, _, _ := newComposed(t, &fakeSource{}, &fakeSink{})
+	g := GraphOf(comp)
+	wantKinds := []string{NodeSource, NodeMapper, NodeMapper, NodeTarget}
+	if len(g.Nodes) != len(wantKinds) || len(g.Edges) != len(wantKinds)-1 {
+		t.Fatalf("graph = %+v", g)
+	}
+	for i, k := range wantKinds {
+		if g.Nodes[i].Kind != k {
+			t.Errorf("node %d kind = %s, want %s", i, g.Nodes[i].Kind, k)
+		}
+	}
+	if g.Edges[0].Label != "mockcrm.contact" || g.Edges[1].Label != "contact.v1" || g.Edges[2].Label != "salesforce.contact" {
+		t.Errorf("edge labels = %+v", g.Edges)
+	}
+
+	// Hand-written workflows get an approximation from Describe().
+	hand, _, _ := newTestWorkflow(&fakeSource{}, &fakeSink{})
+	hg := GraphOf(hand)
+	if hg.Nodes[0].Kind != NodeSource || hg.Nodes[len(hg.Nodes)-1].Kind != NodeTarget || len(hg.Nodes) < 3 {
+		t.Errorf("hand-written graph = %+v", hg)
+	}
+}

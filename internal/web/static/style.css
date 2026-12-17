@@ -162,3 +162,17 @@ textarea {
 }
 
 .error-text { color: #b91c1c; }
+
+/* Canvas (read-only workflow diagrams, drawn as inline SVG) */
+.canvas-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; margin: 0 0 1.5rem; }
+.canvas { display: block; }
+.canvas-edge { stroke: #888; stroke-width: 1.5; }
+.canvas-arrowhead { fill: #888; }
+.canvas-label { font: 11px ui-monospace, monospace; fill: #555; }
+.canvas-node rect { fill: #f3f4f6; stroke: #9ca3af; stroke-width: 1.5; }
+.canvas-title { font: 600 13px system-ui, sans-serif; fill: var(--fg); }
+.canvas-detail { font: 11px ui-monospace, monospace; fill: #555; }
+.canvas-source rect { fill: #eff6ff; stroke: #2563eb; }
+.canvas-mapper rect { fill: #f5f3ff; stroke: #7c3aed; }
+.canvas-guard rect { fill: #fffbeb; stroke: #d97706; stroke-dasharray: 5 3; }
+.canvas-target rect { fill: #ecfdf5; stroke: #059669; }

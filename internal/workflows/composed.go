@@ -31,7 +31,13 @@ type ComposedWorkflow struct {
 	canonicalAt int
 	fingerprint composer.Fingerprinter
 
-	flow composer.Flow
+	flow  composer.Flow
+	chain []chainNode // nodes in order, source first (for Graph)
+}
+
+type chainNode struct {
+	id   string
+	spec composer.Spec
 }
 
 // composedRaw is the pipeline's raw record: an envelope that serialises as
@@ -65,7 +71,9 @@ func Compose(d Deps, f composer.Flow, reg *composer.Registry) (*ComposedWorkflow
 	for cur := start; cur != ""; cur = next[cur] {
 		n := nodes[cur]
 		b, _ := reg.Get(n.Block)
-		switch spec := b.Spec(); spec.Kind {
+		spec := b.Spec()
+		w.chain = append(w.chain, chainNode{id: n.ID, spec: spec})
+		switch spec.Kind {
 		case composer.KindSource:
 			src, ok := b.(composer.Source)
 			if !ok {
@@ -220,4 +228,29 @@ func LoadComposed(ctx context.Context, store composer.Store, reg *composer.Regis
 		loaded = append(loaded, w)
 	}
 	return loaded, skipped, nil
+}
+
+// Graph returns the flow's real block chain, with port types on the edges.
+func (w *ComposedWorkflow) Graph() Graph {
+	var g Graph
+	for i, n := range w.chain {
+		detail := string(n.spec.In) + " → " + string(n.spec.Out)
+		switch n.spec.Kind {
+		case composer.KindSource:
+			detail = "out: " + string(n.spec.Out)
+		case composer.KindTarget:
+			detail = "in: " + string(n.spec.In)
+		}
+		g.Nodes = append(g.Nodes, GraphNode{ID: n.id, Kind: nodeKinds[n.spec.Kind], Title: n.spec.Name, Detail: detail})
+		if i > 0 {
+			g.Edges = append(g.Edges, GraphEdge{From: w.chain[i-1].id, To: n.id, Label: string(w.chain[i-1].spec.Out)})
+		}
+	}
+	return g
+}
+
+var nodeKinds = map[composer.Kind]string{
+	composer.KindSource: NodeSource,
+	composer.KindMapper: NodeMapper,
+	composer.KindTarget: NodeTarget,
 }

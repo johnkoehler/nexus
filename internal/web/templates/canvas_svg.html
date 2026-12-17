@@ -1,0 +1,22 @@
+{{define "canvas"}}
+<svg class="canvas" viewBox="0 0 {{.Width}} {{.Height}}" width="{{.Width}}" height="{{.Height}}" role="img" aria-label="Workflow {{.WorkflowID}}">
+  <defs>
+    <marker id="arrow-{{.WorkflowID | printf "%x"}}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" class="canvas-arrowhead"/>
+    </marker>
+  </defs>
+  {{$id := .WorkflowID | printf "%x"}}
+  {{range .Edges}}
+  <line class="canvas-edge" x1="{{.X1}}" y1="{{.Y}}" x2="{{.X2}}" y2="{{.Y}}" marker-end="url(#arrow-{{$id}})"/>
+  {{if .Label}}<text class="canvas-label" x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle">{{.Label}}</text>{{end}}
+  {{end}}
+  {{range .Nodes}}
+  <g class="canvas-node canvas-{{.Kind}}">
+    <title>{{.Tooltip}}</title>
+    <rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="8"/>
+    <text class="canvas-title" x="{{.TextX}}" y="{{.TitleY}}">{{.Title}}</text>
+    <text class="canvas-detail" x="{{.TextX}}" y="{{.DetailY}}">{{.Detail}}</text>
+  </g>
+  {{end}}
+</svg>
+{{end}}

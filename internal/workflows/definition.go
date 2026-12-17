@@ -1,5 +1,7 @@
 package workflows
 
+import "fmt"
+
 // Definition is a static, human-readable description of a workflow for
 // inspection in the web UI. It is documentation that lives next to the code
 // it describes; it does not drive execution.
@@ -123,4 +125,68 @@ func (w *SyncDealsWorkflow) Describe() Definition {
 		),
 		DependsOn: []string{SalesforceContactsWorkflowID},
 	}
+}
+
+// Graph is a workflow drawn as boxes and arrows. It is read-only documentation
+// for the canvas view: it never drives execution.
+type Graph struct {
+	Nodes []GraphNode
+	Edges []GraphEdge
+}
+
+// GraphNode kinds, used for styling.
+const (
+	NodeSource = "source"
+	NodeMapper = "mapper"
+	NodeGuard  = "guard"
+	NodeTarget = "target"
+)
+
+// GraphNode is one box. ID is unique within the graph.
+type GraphNode struct {
+	ID     string
+	Kind   string
+	Title  string
+	Detail string
+}
+
+// GraphEdge connects two nodes; Label is the port type carried, if known.
+type GraphEdge struct {
+	From, To, Label string
+}
+
+// Grapher is implemented by workflows that know their real structure
+// (composed flows). Others get GraphOf's approximation from Describe().
+type Grapher interface {
+	Graph() Graph
+}
+
+// GraphOf returns w's own graph if it has one, else a linear approximation
+// built from its Definition: source, the map/idempotency/prepare steps, target.
+func GraphOf(w Workflow) Graph {
+	if g, ok := w.(Grapher); ok {
+		return g.Graph()
+	}
+	return graphFromDefinition(w.Describe())
+}
+
+func graphFromDefinition(d Definition) Graph {
+	g := Graph{Nodes: []GraphNode{{ID: "source", Kind: NodeSource, Title: d.Source.System, Detail: d.Source.Operation}}}
+	for i, s := range d.Steps {
+		kind := ""
+		switch s.Name {
+		case "map":
+			kind = NodeMapper
+		case "idempotency check", "prepare":
+			kind = NodeGuard
+		}
+		if kind != "" {
+			g.Nodes = append(g.Nodes, GraphNode{ID: fmt.Sprintf("step%d", i), Kind: kind, Title: s.Name, Detail: s.Detail})
+		}
+	}
+	g.Nodes = append(g.Nodes, GraphNode{ID: "target", Kind: NodeTarget, Title: d.Target.System, Detail: d.Target.Operation})
+	for i := 1; i < len(g.Nodes); i++ {
+		g.Edges = append(g.Edges, GraphEdge{From: g.Nodes[i-1].ID, To: g.Nodes[i].ID})
+	}
+	return g
 }

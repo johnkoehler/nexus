@@ -236,6 +236,7 @@ func (s *Server) handleWorkflowDetail(w http.ResponseWriter, r *http.Request) {
 		Schema:    wf.Schema(),
 		CursorKey: wf.CursorKey(),
 		Def:       wf.Describe(),
+		Canvas:    s.canvasFor(wf),
 	}
 	cursor, err := s.cursors.Get(ctx, wf.CursorKey())
 	if err != nil {

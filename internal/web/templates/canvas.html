@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Nexus — Canvas</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  {{template "header"}}
+  <main>
+    <h1>Canvas</h1>
+    <p>Every workflow as boxes and arrows. Composed flows show their real blocks and port types; hand-written workflows are approximated from their description. Read-only.</p>
+    {{range .Canvases}}
+    <h2><a href="/workflows/{{.WorkflowID | pathEscape}}">{{.WorkflowID}}</a></h2>
+    <div class="canvas-wrap">{{template "canvas" .}}</div>
+    {{end}}
+  </main>
+</body>
+</html>

@@ -102,6 +102,19 @@ fan-out. They map onto the open questions below.
   they would write contacts created from Salesforce back to it as duplicates.
   Run it with *Poll Now*.
 
+## Canvas (step 4, read-only)
+
+- `workflows.Graph` / `GraphNode` / `GraphEdge` (`definition.go`) is the
+  drawable shape. `ComposedWorkflow` implements `Grapher` with its real block
+  chain (port types on the edges); every other workflow gets
+  `GraphOf`'s approximation from `Describe()`: source, map/idempotency/prepare
+  steps, target. The approximation is documentation, not structure.
+- `internal/web/canvas.go` lays the graph out left to right in Go and the
+  `canvas` template emits inline SVG, so there is no JS yet. Routes:
+  `GET /canvas` (all workflows) and a Canvas section on each workflow page.
+- Step 5 will need real interaction (drag, connect). Keep layout/validation in
+  Go and add at most one embedded vanilla JS file.
+
 ## Design rules
 
 1. **Compose, don't reimplement.** Compiled flows must run through the same
@@ -147,7 +160,7 @@ fan-out. They map onto the open questions below.
    one against fixtures.
 3. **Persist + run. (DONE)** `store.go`, plus loading compiled flows into the
    existing runner alongside hand-written workflows (UI shows both).
-4. **Read-only canvas.** Render a flow (and the hand-written workflows
+4. **Read-only canvas. (DONE)** Render a flow (and the hand-written workflows
    converted via `Describe()`) as boxes and arrows with inline SVG.
 5. **Editable canvas.** Palette of registered blocks, drag to place, click
    ports to connect, per-block config form, server-side validation errors

@@ -170,6 +170,9 @@ func TestServer_WorkflowPages(t *testing.T) {
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "contact.v1"},
 		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, "idempotency check"},
 		{"/workflows/nope", http.StatusNotFound, "Workflow not found"},
+		{"/workflows/salesforce%2Fsync_contacts", http.StatusOK, `class="canvas"`},
+		{"/canvas", http.StatusOK, "salesforce/sync_contacts"},
+		{"/canvas", http.StatusOK, "canvas-target"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path+"/"+tt.wantBody, func(t *testing.T) {

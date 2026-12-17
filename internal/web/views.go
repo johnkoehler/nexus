@@ -52,6 +52,7 @@ type workflowDetailView struct {
 	AutoPoll  bool
 	Def       workflows.Definition
 	Runs      []runs.Record
+	Canvas    canvasView
 	NotFound  bool
 }
 
