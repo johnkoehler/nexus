@@ -329,3 +329,22 @@ func TestServer_RunDetailTabs(t *testing.T) {
 		t.Error("mapping tab should not render the payload view")
 	}
 }
+
+// Pages that show tables or side-by-side payloads use the full page width
+// rather than the 1000px reading column.
+func TestServer_DataPagesUseFullWidth(t *testing.T) {
+	ts, store := newTestServer(t)
+	defer ts.Close()
+	rec, _ := store.Append(context.Background(), runs.Record{WorkflowID: "salesforce/sync_contacts", ExternalID: "c1", Status: runs.StatusSynced})
+	for _, path := range []string{"/", "/runs", "/runs/" + rec.ID, "/mapping"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if !strings.Contains(string(body), `<main class="wide"`) {
+			t.Errorf("%s should render a full-width <main>", path)
+		}
+	}
+}

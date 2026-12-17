@@ -8,7 +8,7 @@
 </head>
 <body>
   {{template "header"}}
-  <main{{if eq .View "mapping"}} class="wide"{{end}}>
+  <main class="wide">
     {{if .NotFound}}
       <h1>Run not found</h1>
       <p><a href="/runs">Back to runs</a></p>
@@ -29,7 +29,7 @@
       </nav>
 
       {{if eq .View "payloads"}}
-      <div class="cols">
+      <div class="cols cols-3">
         <div>
           <h3>Source payload</h3>
           <pre>{{.Record.SourcePayload}}</pre>
@@ -38,9 +38,11 @@
           <h3>Canonical payload</h3>
           <pre>{{if .Record.CanonicalPayload}}{{.Record.CanonicalPayload}}{{else}}(mapping did not succeed){{end}}</pre>
         </div>
+        <div>
+          <h3>Target payload</h3>
+          <pre>{{if .Record.TargetPayload}}{{.Record.TargetPayload}}{{else}}(not pushed){{end}}</pre>
+        </div>
       </div>
-      <h3>Target payload</h3>
-      <pre>{{if .Record.TargetPayload}}{{.Record.TargetPayload}}{{else}}(not pushed){{end}}</pre>
       {{else}}
       <p class="fm-explain">Each line joins a field to where its value shows up in the next stage. Links are <strong>inferred from this run's values</strong> (equal values, or one contained in the other, such as a name split into first and last), not read from the mapper's code. Fields with no link were not carried forward.</p>
       <p class="fm-counts">{{.FieldMap.Counts}}</p>

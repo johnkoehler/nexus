@@ -276,7 +276,8 @@ button.danger { color: #b91c1c; }
 .tab { padding: 0.5rem 1rem; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: #4b5563; text-decoration: none; font-weight: 600; font-size: 0.9rem; }
 .tab:hover { color: var(--fg); background: #f3f4f6; }
 .tab.active { color: var(--accent); background: var(--bg); border-color: var(--border); box-shadow: inset 0 2px 0 var(--accent); }
-.details-pane { flex: 1; min-height: 0; overflow-y: auto; max-width: 1100px; }
+.details-pane { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(30rem, 1fr)); gap: 0 2.5rem; align-content: start; }
+.details-col { min-width: 0; }
 .details-pane h2 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; }
 .details-pane h2:first-child { margin-top: 0.25rem; }
 
@@ -301,3 +302,24 @@ td.actions { white-space: nowrap; text-align: right; }
 td.actions form.inline + form.inline { margin-left: 0.4rem; }
 td.nowrap { white-space: nowrap; }
 td button { padding: 0.2rem 0.6rem; font-size: 0.85rem; }
+
+/* Wide pages: payloads sit side by side and scroll inside their own box. */
+.cols > div { min-width: 0; }
+.cols pre { overflow-x: auto; }
+.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .cols-3 { grid-template-columns: 1fr; } }
+
+/* Mapping Lab: input on the left, results beside it. */
+.lab { display: grid; grid-template-columns: minmax(22rem, 2fr) 3fr; gap: 2rem; align-items: start; }
+.lab-input, .lab-result { min-width: 0; }
+.lab textarea { box-sizing: border-box; min-height: 340px; }
+.fm-note-text { color: #6b7280; font-size: 0.9rem; margin-top: 2.5rem; }
+@media (max-width: 1000px) { .lab { grid-template-columns: 1fr; } }
+
+/* Workflow state: one row of facts and actions. */
+.state-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; margin-bottom: 0.5rem; font-size: 0.9rem; }
+.state-row form.inline { display: inline-flex; margin: 0; }
+
+/* Form controls follow the page's light palette even in a dark-mode browser. */
+textarea, select, input[type="text"] { background: #fff; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; }
+select { padding: 0.25rem 0.4rem; }
