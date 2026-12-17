@@ -1,0 +1,128 @@
+# agents.md — `internal/composer` (Canvas Workflow Composition, EXPERIMENT)
+
+> Branch: `experiment/canvas-workflow-composer`. Nothing here is wired into
+> `cmd/nexus` until the plan below is agreed. Inherits the root `agents.md`;
+> this file only records what is different or new.
+
+## Purpose
+
+Today a workflow such as `salesforce/sync_contacts` is hand-written Go: a
+`pipeline[T]` is assembled from a poll func, a mapper, and a push closure
+(`internal/workflows/*.go`). The goal of this experiment is to let a user
+**compose** that same shape on a simple canvas in the web UI:
+
+```text
+[Source: poll X] -> [Map: X -> contact.v1] -> [Map: contact.v1 -> Y] -> [Target: upsert Y]
+```
+
+Connectors, mappers and canonical schemas stay in Go. The canvas only
+**wires registered building blocks together**; it does not author mapping
+rules or call vendor APIs.
+
+## Scope exception (read first)
+
+The root `agents.md` lists a visual workflow builder and a JS build pipeline as
+**out of scope**. This package is an explicit, user-requested exception for
+learning purposes. Keep it as small as possible:
+
+- A flow is **linear first** (source -> map* -> target). Branching, fan-out
+  (`fanout/sync_contacts`), and conditions come later, if at all.
+- No Node, no bundler, no framework. If the canvas needs JS, it is one
+  hand-written, embedded, dependency-free file (vanilla JS + inline SVG),
+  with all logic that matters kept server-side in Go.
+- No new infrastructure: flows persist in the existing `nexus.db` SQLite.
+
+## Concepts
+
+| Concept | Meaning |
+| --- | --- |
+| **Block** | A registered, typed building block: `source`, `mapper`, `target`, (later `guard`). Declares its input/output **schema** (e.g. `contact.v1`) and a config schema. |
+| **Registry** | Go-side catalogue of blocks, built in `main.go` from the existing connectors/mappers. The only way a block exists. |
+| **Flow** | A persisted, versioned graph of block instances + edges + per-block config. Pure data (JSON). |
+| **Compiler** | Validates a Flow and turns it into a `workflows.Workflow`, reusing `pipeline[T]` so cursors, ledger, xref, runs and retries behave exactly as for hand-written workflows. |
+
+Edges are only valid when the upstream output schema equals the downstream
+input schema (`contact.v1` -> `contact.v1`). That type check is the main thing
+the canvas teaches; do it in Go, not in the browser.
+
+## Proposed layout
+
+```text
+internal/composer/
+├── agents.md        # this file
+├── flow.go          # Flow, Node, Edge structs + JSON (de)serialisation
+├── block.go         # Block interface, Kind, Port (schema name), config schema
+├── registry.go      # Registry: Register/Get/List; populated in main.go
+├── validate.go      # graph + schema-compatibility validation, clear errors
+├── compile.go       # Flow -> workflows.Workflow (wraps pipeline[T])
+├── store.go         # SQLite flow store (flows table, versioned)
+├── blocks/          # thin adapters exposing existing connectors/mappers as Blocks
+│   ├── mockcrm.go
+│   ├── salesforce.go
+│   └── sapling.go
+└── *_test.go        # table-driven; fixtures only, no network
+```
+
+The canvas UI itself belongs in `internal/web` (`templates/composer.html`,
+`static/composer.js|css`, handlers in a new `composer_handlers.go`), keeping
+HTTP concerns out of this package. This package must **not** import
+`internal/web`.
+
+## Design rules
+
+1. **Compose, don't reimplement.** Compiled flows must run through the same
+   `pipeline[T]` engine. If it can't be reused as-is, refactor the engine
+   minimally in `internal/workflows` rather than forking behaviour here.
+2. **Generics vs. a dynamic graph.** `pipeline[T]` is generic over the raw
+   source type; a runtime graph is not. Blocks therefore exchange a small
+   non-generic envelope (raw JSON + id + updatedAt) at the edges, and each
+   source/mapper/target block adapter does its own typed decode. Decide this
+   in step 1 of the plan and record the decision below.
+3. **Identity is data.** Compiled workflow IDs follow `<target>/<flow>` and
+   cursor keys follow `<source>:<entity>:<target>` (root `agents.md`), derived
+   from the flow's blocks, so composed and hand-written workflows never collide.
+4. **Validation before side effects.** A flow that fails `validate` can be
+   saved as a draft but never run or scheduled.
+5. **Idempotency/echo suppression are block concerns,** not canvas concerns:
+   the target block (or a guard block) declares its xref/origin behaviour; the
+   canvas just shows it.
+6. **Explicit dependencies,** no globals: registry, store and clock are passed
+   in. Wrap errors with `%w`; log with `*slog.Logger`.
+7. **Preview first.** Every flow supports a dry run (`PreviewJSON` equivalent):
+   source sample -> canonical -> target payload, zero external writes.
+
+## Plan (steps, each ending green: `go build ./... && go vet ./... && go test ./...`)
+
+1. **Spike the model.** Define `Block`, `Flow`, `Registry`; record the
+   generics-vs-envelope decision here. Tests: flow JSON round-trip, validation
+   table (missing target, schema mismatch, two sources).
+2. **Reproduce one existing workflow as data.** Register Mock CRM contacts
+   source, `ToContact`, `FromContact` (Salesforce), and the Salesforce
+   upsert target; compile the flow equivalent to `salesforce/sync_contacts`;
+   prove with a test that it yields identical run records to the hand-written
+   one against fixtures.
+3. **Persist + run.** `store.go`, plus loading compiled flows into the
+   existing runner alongside hand-written workflows (UI shows both).
+4. **Read-only canvas.** Render a flow (and the hand-written workflows
+   converted via `Describe()`) as boxes and arrows with inline SVG.
+5. **Editable canvas.** Palette of registered blocks, drag to place, click
+   ports to connect, per-block config form, server-side validation errors
+   shown inline, Save / Preview / Run.
+6. **Stretch:** second mapper hop (`salesforce -> contact.v1 -> sapling`),
+   fan-out to multiple targets, guard blocks.
+
+## Open questions
+
+- Can every existing workflow be expressed as source -> map -> target, or do
+  `prepare` steps (e.g. ensure Account before Contact) need their own
+  `dependency` block kind?
+- Where does the webhook/event trigger fit: a second source kind, or a flow
+  property?
+- Flow versioning: edit-in-place with history, or immutable versions that a
+  workflow ID points at?
+
+## Testing
+
+Table-driven, colocated, fixture-only (`testdata/`); no network in `go test`.
+Equivalence tests (step 2) are the safety net: a composed flow must match its
+hand-written twin before it is trusted.
