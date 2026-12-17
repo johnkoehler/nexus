@@ -6,6 +6,7 @@ package composer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -88,6 +89,13 @@ type Block interface {
 // generics-vs-dynamic-graph question; see agents.md.
 type Envelope struct {
 	ID        string          `json:"id"`        // source record id
+	System    string          `json:"system"`    // source system the record came from
 	UpdatedAt time.Time       `json:"updatedAt"` // source modification time (cursor)
 	Payload   json.RawMessage `json:"payload"`
 }
+
+// ErrSkipOrigin is returned (wrapped, with a reason) by a Mapper to say the
+// record originated in the flow's target, so writing it back would echo it. The
+// mapper must still return the fully mapped envelope: the workflow records the
+// run as SKIPPED_ORIGIN and shows the payloads, but does not push.
+var ErrSkipOrigin = errors.New("record originated in the target")

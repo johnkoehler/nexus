@@ -26,7 +26,7 @@ func (SAPlingCustomerFromCanonical) Map(in composer.Envelope) (composer.Envelope
 	if err := json.Unmarshal(in.Payload, &c); err != nil {
 		return composer.Envelope{}, fmt.Errorf("decode contact.v1: %w", err)
 	}
-	return encode(in.ID, in.UpdatedAt, mapping.FromContact(c))
+	return encode(in, in.UpdatedAt, mapping.FromContact(c))
 }
 
 // CustomerUpserter is the slice of the SAPling client the target needs.

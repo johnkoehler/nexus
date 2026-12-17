@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,7 +17,8 @@ import (
 // source -> mappers... -> target over envelopes.
 //
 // Not yet supported (see composer/agents.md): prepare steps such as
-// "ensure the Account exists", and origin/echo suppression. Flows that need
+// "ensure the Account exists". Echo suppression is limited to what a mapper
+// can decide from the record alone (composer.ErrSkipOrigin). Flows that need
 // them still use the hand-written workflows.
 type ComposedWorkflow struct {
 	Deps
@@ -150,9 +152,13 @@ func (w *ComposedWorkflow) pipeline() *pipeline[composedRaw] {
 func (w *ComposedWorkflow) mapRaw(raw composedRaw) (mapped, error) {
 	cur := raw.Envelope
 	var canonical composer.Envelope
+	var skip error // a mapper flagged the record as originating in the target
 	for i, m := range w.mappers {
 		out, err := m.Map(cur)
-		if err != nil {
+		switch {
+		case errors.Is(err, composer.ErrSkipOrigin):
+			skip = err // the mapping itself is complete; keep going so the run shows every payload
+		case err != nil:
 			return mapped{}, err
 		}
 		cur = out
@@ -165,13 +171,17 @@ func (w *ComposedWorkflow) mapRaw(raw composedRaw) (mapped, error) {
 		return mapped{}, err
 	}
 	final := cur
-	return mapped{
+	m := mapped{
 		canonical:   json.RawMessage(canonical.Payload),
 		fingerprint: fp,
 		target:      json.RawMessage(final.Payload),
 		updatedAt:   final.UpdatedAt,
 		push:        func(ctx context.Context) error { return w.target.Push(ctx, final) },
-	}, nil
+	}
+	if skip != nil {
+		m.prepare = func(context.Context) error { return fmt.Errorf("%w: %v", ErrSkipOrigin, skip) }
+	}
+	return m, nil
 }
 
 func (w *ComposedWorkflow) Describe() Definition {
@@ -189,7 +199,7 @@ func (w *ComposedWorkflow) Describe() Definition {
 		Source:      Endpoint{w.source.Spec().System, w.source.Spec().Name},
 		Target:      Endpoint{w.target.Spec().System, w.target.Spec().Name},
 		Steps:       steps,
-		Notes:       []string{"Composed flows don't yet support prepare steps or origin/echo suppression."},
+		Notes:       []string{"Composed flows don't yet support prepare steps such as ensuring an Account exists first. Echo suppression only covers records that carry their origin (e.g. a Salesforce contact Nexus wrote), not the xref-based check in the hand-written Mock CRM to Salesforce workflows."},
 	}
 }
 

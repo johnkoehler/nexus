@@ -2,6 +2,7 @@ package blocks
 
 import (
 	"nexus/internal/composer"
+	"nexus/internal/xref"
 )
 
 // SampleContactsFlowID identifies the starter flow.
@@ -29,15 +30,32 @@ func SampleContactsFlow() composer.Flow {
 	}
 }
 
+// Clients are the connectors and stores the blocks run against. Any field may
+// be nil in tests that only validate or preview a flow (nothing is called).
+type Clients struct {
+	MockCRMRead     ContactPoller
+	MockCRMWrite    MockCRMContactWriter
+	SalesforceRead  SalesforceContactPoller
+	SalesforceWrite ContactUpserter
+	SAPling         CustomerUpserter
+	XRef            xref.Store
+}
+
 // Register adds every block the binary offers, bound to its clients.
-func Register(reg *composer.Registry, crm ContactPoller, sf ContactUpserter, erp CustomerUpserter) error {
+func Register(reg *composer.Registry, c Clients) error {
 	for _, b := range []composer.Block{
-		MockCRMContactsSource{Client: crm},
+		// Mock CRM -> canonical -> Salesforce / SAPling
+		MockCRMContactsSource{Client: c.MockCRMRead},
 		MockCRMContactToCanonical{},
 		SalesforceContactFromCanonical{},
-		SalesforceContactTarget{Client: sf},
+		SalesforceContactTarget{Client: c.SalesforceWrite},
 		SAPlingCustomerFromCanonical{},
-		SAPlingCustomerTarget{Client: erp},
+		SAPlingCustomerTarget{Client: c.SAPling},
+		// Salesforce -> canonical -> Mock CRM
+		SalesforceContactsSource{Client: c.SalesforceRead},
+		SalesforceContactToCanonical{},
+		MockCRMContactFromCanonical{},
+		MockCRMContactTarget{Client: c.MockCRMWrite, XRef: c.XRef},
 	} {
 		if err := reg.Register(b); err != nil {
 			return err

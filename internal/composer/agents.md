@@ -150,6 +150,31 @@ fan-out. They map onto the open questions below.
   (palette, connect, drag, validate, preview, save, mismatch, delete). It is not
   part of `go test`.
 
+## Blocks and the reverse direction
+
+The palette covers both directions for contacts. Mock CRM -> canonical ->
+Salesforce / SAPling: `mockcrm.contacts.source`, `mockcrm.contact.to_canonical`,
+`salesforce.contact.from_canonical` + `.target`, `sapling.customer.from_canonical`
++ `.target`. Salesforce -> canonical -> Mock CRM: `salesforce.contacts.source`,
+`salesforce.contact.to_canonical`, `mockcrm.contact.from_canonical`,
+`mockcrm.contact.target`. Blocks are bound to connectors through
+`blocks.Clients` (any field may be nil when a flow is only validated/previewed).
+
+- `Envelope.System` carries the source system next to `Envelope.ID`, so a target
+  that must remember a link (Mock CRM assigns its own ids, so
+  `mockcrm.contact.target` does update-by-xref, else link-by-email, else create)
+  keys it by `(system, id)` without knowing which source fed it.
+- `composer.ErrSkipOrigin`: a mapper that can tell from the record alone that it
+  originated in the target (a Salesforce contact carrying `Nexus_External_Id__c`)
+  returns the finished envelope *and* this error; the workflow shows every
+  payload but records SKIPPED_ORIGIN and does not push. The xref-based check in
+  the Mock CRM -> Salesforce workflows still can't be expressed as a block.
+- Gap: no Account/organisation linking in the reverse flow (`mockcrm/sync_contacts`
+  ensures the Account's organisation first via a prepare step). A composed
+  Salesforce -> Mock CRM flow creates contacts without an organisation link.
+- The reverse flow is proven equivalent to the hand-written
+  `mockcrm/sync_contacts` (minus the organisation link) in `composed_test.go`.
+
 ## Design rules
 
 1. **Compose, don't reimplement.** Compiled flows must run through the same

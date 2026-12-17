@@ -12,9 +12,11 @@ import (
 	"nexus/internal/composer"
 	"nexus/internal/composer/blocks"
 	"nexus/internal/connectors/mockcrm"
+	"nexus/internal/connectors/salesforce"
 	"nexus/internal/idempotency"
 	"nexus/internal/platform"
 	"nexus/internal/runs"
+	"nexus/internal/xref"
 )
 
 // salesforceContactsFlow is salesforce/sync_contacts expressed as data
@@ -28,7 +30,7 @@ func salesforceContactsFlow() composer.Flow {
 func newComposed(t *testing.T, source *fakeSource, sink *fakeSink) (*ComposedWorkflow, platform.CursorStore, *runs.MemoryStore) {
 	t.Helper()
 	reg := composer.NewRegistry()
-	if err := blocks.Register(reg, source, sink, nil); err != nil {
+	if err := blocks.Register(reg, blocks.Clients{MockCRMRead: source, SalesforceWrite: sink}); err != nil {
 		t.Fatal(err)
 	}
 	cursors, store := platform.NewMemoryCursorStore(), runs.NewMemoryStore()
@@ -164,7 +166,7 @@ func newSet(t *testing.T, onCreate func(context.Context, string) error) (*Compos
 	t.Cleanup(func() { db.Close() })
 	store := composer.NewSQLiteStore(db, platform.RealClock{})
 	reg := composer.NewRegistry()
-	if err := blocks.Register(reg, &fakeSource{}, &fakeSink{}, nil); err != nil {
+	if err := blocks.Register(reg, blocks.Clients{MockCRMRead: &fakeSource{}, SalesforceWrite: &fakeSink{}}); err != nil {
 		t.Fatal(err)
 	}
 	return NewComposedSet(Deps{}, store, reg, []string{SalesforceContactsWorkflowID}, onCreate), store
@@ -282,4 +284,114 @@ func TestGraph(t *testing.T) {
 	if hg.Nodes[0].Kind != NodeSource || hg.Nodes[len(hg.Nodes)-1].Kind != NodeTarget || len(hg.Nodes) < 3 {
 		t.Errorf("hand-written graph = %+v", hg)
 	}
+}
+
+// reverseContactsFlow is mockcrm/sync_contacts as data (minus its Account
+// linking): Salesforce contacts -> contact.v1 -> Mock CRM contacts.
+func reverseContactsFlow() composer.Flow {
+	return composer.Flow{
+		ID: "composed/sf_to_crm",
+		Nodes: []composer.Node{
+			{ID: "src", Block: "salesforce.contacts.source"},
+			{ID: "m1", Block: "salesforce.contact.to_canonical"},
+			{ID: "m2", Block: "mockcrm.contact.from_canonical"},
+			{ID: "dst", Block: "mockcrm.contact.target"},
+		},
+		Edges: []composer.Edge{{From: "src", To: "m1"}, {From: "m1", To: "m2"}, {From: "m2", To: "dst"}},
+	}
+}
+
+// The reverse direction needs its own blocks (a Salesforce source and mapper, a
+// Mock CRM mapper and target with xref linking). The composed flow must behave
+// like the hand-written workflow: create, link by email, update in place, skip
+// contacts Nexus wrote to Salesforce, and reject unmappable ones.
+func TestComposed_ReverseFlowMatchesHandWrittenMockCRMContacts(t *testing.T) {
+	t1, t2 := mustTime(t, ts1), mustTime(t, ts2)
+	echo := sfContact("003E", "Echo", "Contact", "echo@example.com", t1)
+	echo.NexusExternalID = "c9"
+	fixtures := func() *fakeSFSource {
+		return &fakeSFSource{contacts: []salesforce.RawContact{
+			sfContact("003A", "Ada", "Lovelace", "ada@example.com", t1),
+			sfContact("003H", "Hermione", "Granger", "HERMIONE@ministry.test", t1),
+			echo,
+			sfContact("003V", "No", "", "", t1), // fails mapping
+		}}
+	}
+	seed := mockcrm.RawContact{ID: "c1", Name: "H. Granger", Email: "hermione@ministry.test", Company: "Ministry"}
+
+	hSrc, hCRM := fixtures(), newFakeCRM(seed)
+	hand, hX, hStore := newMockCRMWorkflow(t, hSrc, hCRM)
+
+	cSrc, cCRM := fixtures(), newFakeCRM(seed)
+	cX := xref.NewMemoryStore()
+	reg := composer.NewRegistry()
+	if err := blocks.Register(reg, blocks.Clients{SalesforceRead: cSrc, MockCRMWrite: cCRM, XRef: cX}); err != nil {
+		t.Fatal(err)
+	}
+	cDeps, _, cStore := testDeps()
+	comp, err := Compose(cDeps, reverseContactsFlow(), reg)
+	if err != nil {
+		t.Fatalf("Compose: %v", err)
+	}
+
+	ctx := context.Background()
+	for cycle := 0; cycle < 3; cycle++ {
+		if cycle == 1 { // an edit in Salesforce
+			hSrc.contacts[0].LastName, hSrc.contacts[0].SystemModstamp = "King", t2
+			cSrc.contacts[0].LastName, cSrc.contacts[0].SystemModstamp = "King", t2
+		}
+		if err := hand.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := comp.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	hRecs, cRecs := recordsOldestFirst(hStore), recordsOldestFirst(cStore)
+	var got []runs.Status
+	for _, r := range hRecs {
+		got = append(got, r.Status)
+	}
+	want := []runs.Status{runs.StatusSynced, runs.StatusSynced, runs.StatusSkippedOrigin, runs.StatusValidationFailed, runs.StatusSynced}
+	if len(got) != len(want) {
+		t.Fatalf("hand-written statuses = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("hand-written statuses = %v, want %v", got, want)
+		}
+	}
+	if len(cRecs) != len(hRecs) {
+		t.Fatalf("records: hand %d, composed %d", len(hRecs), len(cRecs))
+	}
+	for i := range hRecs {
+		h, c := hRecs[i], cRecs[i]
+		if h.Status != c.Status || h.ExternalID != c.ExternalID || h.SourceSystem != c.SourceSystem ||
+			h.SourcePayload != c.SourcePayload || h.CanonicalPayload != c.CanonicalPayload ||
+			h.TargetPayload != c.TargetPayload || !h.Cursor.Equal(c.Cursor) {
+			t.Errorf("record %d differs:\n hand     %+v\n composed %+v", i, h, c)
+		}
+		if h.Status == runs.StatusSkippedOrigin && !strings.Contains(c.Error, "written by Nexus") {
+			t.Errorf("skip reason lost: %q", c.Error)
+		}
+	}
+	if strings.Join(hCRM.calls, ",") != strings.Join(cCRM.calls, ",") {
+		t.Errorf("Mock CRM calls: hand %v, composed %v", hCRM.calls, cCRM.calls)
+	}
+	for _, id := range []string{"003A", "003H"} {
+		hi, _, _ := hX.Target(ctx, xref.Ref{System: "salesforce", ID: id}, "mockcrm")
+		ci, _, _ := cX.Target(ctx, xref.Ref{System: "salesforce", ID: id}, "mockcrm")
+		if hi == "" || hi != ci {
+			t.Errorf("xref for %s: hand %q, composed %q", id, hi, ci)
+		}
+	}
+}
+
+func recordsOldestFirst(store *runs.MemoryStore) []runs.Record {
+	list, _ := store.List(context.Background())
+	for i, j := 0, len(list)-1; i < j; i, j = i+1, j-1 {
+		list[i], list[j] = list[j], list[i]
+	}
+	return list
 }

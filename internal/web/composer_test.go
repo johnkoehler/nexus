@@ -25,7 +25,7 @@ func newComposerServer(t *testing.T) (*httptest.Server, *workflows.ComposedSet) 
 	}
 	t.Cleanup(func() { db.Close() })
 	reg := composer.NewRegistry()
-	if err := blocks.Register(reg, &fakeSource{}, &fakeSink{}, nil); err != nil {
+	if err := blocks.Register(reg, blocks.Clients{MockCRMRead: &fakeSource{}, SalesforceWrite: &fakeSink{}}); err != nil {
 		t.Fatal(err)
 	}
 	deps := workflows.Deps{

@@ -119,7 +119,11 @@ func main() {
 	// Composed workflows (experiment): flows built on the canvas, stored in
 	// nexus.db and compiled from registered blocks. New flows start with
 	// auto-poll off because they lack echo suppression.
-	composed, err := newComposedSet(ctx, logger, db, crmClient, sink, erpSink, autoPoll, deps, all)
+	composed, err := newComposedSet(ctx, logger, db, blocks.Clients{
+		MockCRMRead: crmClient, MockCRMWrite: crmClient,
+		SalesforceRead: sink, SalesforceWrite: sink,
+		SAPling: erpSink, XRef: deps.XRef,
+	}, autoPoll, deps, all)
 	if err != nil {
 		logger.Error("failed to load composed workflows", "error", err)
 		os.Exit(1)
@@ -190,9 +194,9 @@ func seedFixtureContacts(f *salesforce.FixtureSink) {
 // newComposedSet registers the composer's blocks, seeds the sample flow into
 // an empty store, and loads the stored flows. Invalid flows are logged and
 // skipped so a draft never blocks startup.
-func newComposedSet(ctx context.Context, logger *slog.Logger, db *sql.DB, crm blocks.ContactPoller, sf blocks.ContactUpserter, erp blocks.CustomerUpserter, autoPoll platform.AutoPollStore, deps workflows.Deps, builtIn []workflows.Workflow) (*workflows.ComposedSet, error) {
+func newComposedSet(ctx context.Context, logger *slog.Logger, db *sql.DB, clients blocks.Clients, autoPoll platform.AutoPollStore, deps workflows.Deps, builtIn []workflows.Workflow) (*workflows.ComposedSet, error) {
 	reg := composer.NewRegistry()
-	if err := blocks.Register(reg, crm, sf, erp); err != nil {
+	if err := blocks.Register(reg, clients); err != nil {
 		return nil, err
 	}
 	store := composer.NewSQLiteStore(db, platform.RealClock{})
