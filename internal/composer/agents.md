@@ -78,6 +78,16 @@ HTTP concerns out of this package. This package must **not** import
    non-generic envelope (raw JSON + id + updatedAt) at the edges, and each
    source/mapper/target block adapter does its own typed decode. Decide this
    in step 1 of the plan and record the decision below.
+
+   **Decision (step 1): non-generic `Envelope`.** Edges carry
+   `Envelope{ID, UpdatedAt, Payload json.RawMessage}`; each block adapter
+   decodes `Payload` into its own typed struct. `Spec.In`/`Out` are
+   `PortType`s sharing one namespace: canonical schemas (`contact.v1`) and
+   system payloads (`<system>.<entity>`, e.g. `salesforce.contact`). So a flow
+   is `source(out: mockcrm.contact) -> to_canonical(contact.v1) ->
+   from_canonical(salesforce.contact) -> target(in: salesforce.contact)`, and
+   one equality check types every edge. Step 1 blocks are descriptors only
+   (`Block.Spec()`); execution methods arrive in step 2.
 3. **Identity is data.** Compiled workflow IDs follow `<target>/<flow>` and
    cursor keys follow `<source>:<entity>:<target>` (root `agents.md`), derived
    from the flow's blocks, so composed and hand-written workflows never collide.
@@ -93,7 +103,7 @@ HTTP concerns out of this package. This package must **not** import
 
 ## Plan (steps, each ending green: `go build ./... && go vet ./... && go test ./...`)
 
-1. **Spike the model.** Define `Block`, `Flow`, `Registry`; record the
+1. **Spike the model. (DONE)** Define `Block`, `Flow`, `Registry`; record the
    generics-vs-envelope decision here. Tests: flow JSON round-trip, validation
    table (missing target, schema mismatch, two sources).
 2. **Reproduce one existing workflow as data.** Register Mock CRM contacts
