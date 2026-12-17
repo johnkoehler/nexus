@@ -54,7 +54,7 @@ internal/composer/
 ├── block.go         # Block interface, Kind, Port (schema name), config schema
 ├── registry.go      # Registry: Register/Get/List; populated in main.go
 ├── validate.go      # graph + schema-compatibility validation, clear errors
-├── compile.go       # Flow -> workflows.Workflow (wraps pipeline[T])
+├── (compile)        # lives in internal/workflows/composed.go — see Dependency direction
 ├── store.go         # SQLite flow store (flows table, versioned)
 ├── blocks/          # thin adapters exposing existing connectors/mappers as Blocks
 │   ├── mockcrm.go
@@ -67,6 +67,26 @@ The canvas UI itself belongs in `internal/web` (`templates/composer.html`,
 `static/composer.js|css`, handlers in a new `composer_handlers.go`), keeping
 HTTP concerns out of this package. This package must **not** import
 `internal/web`.
+
+## Dependency direction (decided in step 2)
+
+`workflows` imports `composer` (and `composer/blocks`), never the reverse:
+`pipeline[T]` is unexported, so `Compose` lives in `internal/workflows/composed.go`
+and wraps `pipeline[composedRaw]`. `composer` stays pure (model, registry,
+validation); `composer/blocks` imports connectors/mappers/schemas only.
+Executable blocks implement `Source` / `Mapper` / `Target` (`block.go`); a
+mapper whose output is canonical also implements `Fingerprinter`, which gives
+the idempotency hash and names the flow's schema. The only engine change was
+an optional `decode` hook on `pipeline` so replay/preview can rebuild an
+envelope (id + time) from a stored source payload.
+
+Composed flows use workflow ID = `Flow.ID` and cursor key `composer:<id>`
+(not `<source>:<entity>:<target>`), so they never share a cursor with a
+hand-written twin.
+
+**Known gaps** (flows needing these stay hand-written for now): `prepare`
+steps (ensure Account/Contact first), origin/echo suppression via xref, and
+fan-out. They map onto the open questions below.
 
 ## Design rules
 
@@ -106,7 +126,7 @@ HTTP concerns out of this package. This package must **not** import
 1. **Spike the model. (DONE)** Define `Block`, `Flow`, `Registry`; record the
    generics-vs-envelope decision here. Tests: flow JSON round-trip, validation
    table (missing target, schema mismatch, two sources).
-2. **Reproduce one existing workflow as data.** Register Mock CRM contacts
+2. **Reproduce one existing workflow as data. (DONE)** Register Mock CRM contacts
    source, `ToContact`, `FromContact` (Salesforce), and the Salesforce
    upsert target; compile the flow equivalent to `salesforce/sync_contacts`;
    prove with a test that it yields identical run records to the hand-written

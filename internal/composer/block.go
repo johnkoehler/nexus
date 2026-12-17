@@ -4,6 +4,7 @@
 package composer
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 )
@@ -42,9 +43,38 @@ type Spec struct {
 	Config []Field  `json:"config,omitempty"`
 }
 
-// Block is anything the registry can hold. Step 1 only needs the static
-// description; execution methods are added in step 2 once the envelope
-// handoff is exercised against a real workflow.
+// Source polls a system. Poll returns records changed strictly after since,
+// oldest first. Decode rebuilds an Envelope from a stored raw payload (replay,
+// preview, later webhooks) without polling.
+type Source interface {
+	Block
+	Poll(ctx context.Context, since time.Time) ([]Envelope, error)
+	Retryable(err error) bool
+	Decode(payload []byte) (Envelope, error)
+}
+
+// Mapper is a pure transformation between two port types. It keeps the
+// envelope's ID and normally its UpdatedAt.
+type Mapper interface {
+	Block
+	Map(in Envelope) (Envelope, error)
+}
+
+// Fingerprinter is implemented by a mapper whose output is a canonical
+// schema. It returns the value hashed for idempotency (content, no
+// timestamps). Its Spec().Out also names the flow's canonical schema.
+type Fingerprinter interface {
+	Fingerprint(canonical json.RawMessage) (any, error)
+}
+
+// Target writes one envelope to a system. It must be an idempotent upsert.
+type Target interface {
+	Block
+	Push(ctx context.Context, in Envelope) error
+}
+
+// Block is anything the registry can hold. Executable blocks also implement
+// Source, Mapper or Target according to their Kind.
 type Block interface {
 	Spec() Spec
 }
