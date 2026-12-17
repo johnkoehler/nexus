@@ -25,10 +25,22 @@ if ! json="$(sf org display --target-org "$org" --json 2>/dev/null)"; then
   exit 1
 fi
 
-token="$(jq -r '.result.accessToken // empty' <<<"$json")"
 url="$(jq -r '.result.instanceUrl // empty' <<<"$json")"
+
+# Newer sf CLIs redact the token in `org display`; `org auth show-access-token`
+# reveals it (--json skips the confirmation prompt).
+if ! tjson="$(sf org auth show-access-token --target-org "$org" --json 2>/dev/null)"; then
+  echo "could not read access token for org '$org'" >&2
+  exit 1
+fi
+token="$(jq -r '.result.accessToken // empty' <<<"$tjson")"
+
 if [[ -z "$token" || -z "$url" ]]; then
   echo "sf returned no access token / instance URL for '$org'" >&2
+  exit 1
+fi
+if [[ "$token" == *REDACTED* ]]; then
+  echo "sf returned a redacted access token for '$org'; refusing to write it" >&2
   exit 1
 fi
 
